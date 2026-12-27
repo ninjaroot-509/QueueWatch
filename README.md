@@ -29,3 +29,14 @@ uv sync --locked
 uv run --locked uvicorn queuewatch.app:app --reload
 PYTHONDONTWRITEBYTECODE=1 uv run --locked python -m unittest discover -v
 ```
+
+Pour charger un instantané au démarrage, créer un fichier JSON, par exemple :
+
+```json
+{"workers": [{"name": "worker-a", "status": "online", "queues": ["default"]}], "queues": [{"name": "default", "depth": 3}]}
+```
+
+Puis lancer `QUEUEWATCH_SNAPSHOT=/chemin/snapshot.json uv run --locked uvicorn queuewatch.app:app`.
+Le fichier est lu une seule fois au démarrage et jamais modifié. Les deux listes
+sont obligatoires ; les profondeurs doivent être des entiers positifs ou nuls.
+Un fichier absent ou invalide empêche le démarrage avec une erreur explicite.
