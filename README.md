@@ -64,6 +64,20 @@ la même tâche. Les anciens instantanés produisent une liste vide ; une source
 personnalisée sans méthode `events()` renvoie HTTP 501 pour cette route. Ces
 données sont statiques et ne constituent pas un historique Celery en direct.
 
+## Interface locale
+
+Avec Node.js 22.13 ou plus récent, installer les dépendances avec `npm ci`.
+Lancer l'API sur `127.0.0.1:8000` comme indiqué ci-dessus, puis exécuter
+`npm run dev` et ouvrir l'adresse locale affichée par Vite. Le bouton Actualiser
+relit l'API ; il ne recharge pas le fichier JSON, lu uniquement au démarrage.
+L'interface lit les routes `/workers`, `/queues`, `/heartbeats` et `/events`.
+Une erreur est affichée sans masquer les autres données disponibles.
+
+`npm test` exécute les tests d'interface et `npm run build` génère les fichiers
+dans `frontend/dist`. Pour servir ces fichiers compilés, configurer le serveur
+web pour transmettre `/api/*` à l'API en retirant le préfixe `/api` ; le proxy
+de développement Vite assure ce routage uniquement pendant `npm run dev`.
+
 ## Profondeur de listes Redis
 
 En option, définir `QUEUEWATCH_REDIS_URL` et `QUEUEWATCH_REDIS_KEYS` (un tableau
