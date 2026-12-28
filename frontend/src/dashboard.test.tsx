@@ -31,3 +31,14 @@ test('reports API errors and allows retry', async () => {
   fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
   expect(await screen.findByText('Aucune file dans cet instantané.')).toBeInTheDocument();
 });
+
+test('keeps Redis queue data visible when other endpoints are unsupported', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/queues'
+    ? {ok:true, json: async () => [{name:'mail', depth:4}]}
+    : {ok:false, status:501}));
+  render(<Dashboard />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('HTTP 501');
+  expect(screen.getByText('mail')).toBeInTheDocument();
+  expect(screen.getByText('Workers indisponibles.')).toBeInTheDocument();
+  expect(screen.getByText('Événements indisponibles.')).toBeInTheDocument();
+});
