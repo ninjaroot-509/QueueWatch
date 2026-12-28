@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Literal, Protocol
 
 
 @dataclass(frozen=True)
@@ -23,6 +23,15 @@ class Queue:
     depth: int
 
 
+@dataclass(frozen=True)
+class TaskEvent:
+    task_id: str
+    state: Literal["failure", "retry"]
+    occurred_at: datetime
+    queue: str
+    worker: str
+
+
 class MonitoringSource(Protocol):
     def workers(self) -> tuple[Worker, ...]: ...
     def queues(self) -> tuple[Queue, ...]: ...
@@ -34,9 +43,13 @@ class LocalSnapshot:
 
     worker_data: tuple[Worker, ...] = ()
     queue_data: tuple[Queue, ...] = ()
+    event_data: tuple[TaskEvent, ...] = ()
 
     def workers(self) -> tuple[Worker, ...]:
         return self.worker_data
 
     def queues(self) -> tuple[Queue, ...]:
         return self.queue_data
+
+    def events(self) -> tuple[TaskEvent, ...]:
+        return self.event_data

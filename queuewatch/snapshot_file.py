@@ -1,11 +1,11 @@
 """Load a validated snapshot without modifying the source file."""
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
-from queuewatch.monitor import LocalSnapshot, Queue, Worker
+from queuewatch.monitor import LocalSnapshot, Queue, TaskEvent, Worker
 
 
 class WorkerRecord(BaseModel):
@@ -22,10 +22,20 @@ class QueueRecord(BaseModel):
     depth: int = Field(ge=0)
 
 
+class TaskEventRecord(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    task_id: str = Field(min_length=1)
+    state: Literal["failure", "retry"]
+    occurred_at: AwareDatetime
+    queue: str = Field(min_length=1)
+    worker: str = Field(min_length=1)
+
+
 class SnapshotRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     workers: list[WorkerRecord]
     queues: list[QueueRecord]
+    events: list[TaskEventRecord] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def unique_names(self):
@@ -41,4 +51,6 @@ def load_snapshot(path: str | Path) -> LocalSnapshot:
     return LocalSnapshot(
         worker_data=tuple(Worker(w.name, w.status, tuple(w.queues), w.last_heartbeat) for w in data.workers),
         queue_data=tuple(Queue(q.name, q.depth) for q in data.queues),
+        event_data=tuple(TaskEvent(e.task_id, e.state, e.occurred_at, e.queue, e.worker)
+                         for e in data.events),
     )
