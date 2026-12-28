@@ -39,4 +39,6 @@ Pour charger un instantané au démarrage, créer un fichier JSON, par exemple :
 Puis lancer `QUEUEWATCH_SNAPSHOT=/chemin/snapshot.json uv run --locked uvicorn queuewatch.app:app`.
 Le fichier est lu une seule fois au démarrage et jamais modifié. Les deux listes
 sont obligatoires ; les profondeurs doivent être des entiers positifs ou nuls.
+Les noms des workers et des files doivent être uniques dans leurs listes ; les
+noms des files associées aux workers ne peuvent pas être vides.
 Un fichier absent ou invalide empêche le démarrage avec une erreur explicite.

@@ -38,6 +38,22 @@ class SnapshotFileTest(unittest.TestCase):
             with self.assertRaises(FileNotFoundError):
                 load_snapshot(path.parent / "missing.json")
 
+    def test_ambiguous_names_are_rejected(self):
+        worker = {"name": "w", "status": "online", "queues": ["q"]}
+        queue = {"name": "q", "depth": 1}
+        cases = [
+            {"workers": [worker, worker], "queues": []},
+            {"workers": [], "queues": [queue, queue]},
+            {"workers": [{**worker, "queues": [""]}], "queues": []},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "snapshot.json"
+            for payload in cases:
+                with self.subTest(payload=payload):
+                    path.write_text(json.dumps(payload), encoding="utf-8")
+                    with self.assertRaises(ValidationError):
+                        load_snapshot(path)
+
     def test_environment_configures_default_app(self):
         import subprocess
         import sys
