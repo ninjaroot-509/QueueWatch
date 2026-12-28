@@ -18,6 +18,8 @@ test('shows snapshot data and refreshes on demand', async () => {
   render(<Dashboard />);
   expect(await screen.findByText('task-1')).toBeInTheDocument();
   expect(screen.getByText('stale')).toBeInTheDocument();
+  expect(screen.getByRole('region', {name:'Tableau des workers'})).toHaveAttribute('tabindex', '0');
+  expect(screen.getByRole('region', {name:'Tableau des événements'})).toHaveAttribute('tabindex', '0');
   expect(screen.getAllByText('3')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
   await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(8));
