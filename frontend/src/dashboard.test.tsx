@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { Dashboard } from './main';
 
@@ -55,4 +55,25 @@ test('rejects malformed records without hiding other valid data', async () => {
   expect(screen.getByText('Workers indisponibles.')).toBeInTheDocument();
   expect(screen.getByText('mail')).toBeInTheDocument();
   expect(screen.queryByText('Aucun worker dans cet instantané.')).not.toBeInTheDocument();
+});
+
+test('a stalled endpoint times out and other data remains available', async () => {
+  vi.useFakeTimers();
+  try {
+    vi.stubGlobal('fetch', vi.fn((url: string, options: {signal: AbortSignal}) => {
+      if (url === '/api/workers') return new Promise((_resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(new Error('aborted')), {once:true});
+      });
+      return Promise.resolve({ok:true, json: async () => url === '/api/queues' ? [{name:'mail', depth:3}] : []});
+    }));
+    render(<Dashboard />);
+    expect(screen.getByRole('status')).toHaveTextContent('Chargement');
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(screen.getByRole('alert')).toHaveTextContent('workers : délai dépassé');
+    expect(screen.getByText('mail')).toBeInTheDocument();
+    expect(screen.getByText('Workers indisponibles.')).toBeInTheDocument();
+    expect(screen.getByRole('button', {name:'Actualiser'})).toBeEnabled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
