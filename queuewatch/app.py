@@ -1,12 +1,15 @@
 """Read-only HTTP interface for a monitoring snapshot."""
 
 import os
+import json
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, HTTPException, Query
+from redis.exceptions import RedisError
 
 from queuewatch.monitor import LocalSnapshot, MonitoringSource
 from queuewatch.snapshot_file import load_snapshot
+from queuewatch.redis_source import RedisQueueSource
 
 
 def create_app(source: MonitoringSource | None = None) -> FastAPI:
@@ -15,13 +18,19 @@ def create_app(source: MonitoringSource | None = None) -> FastAPI:
 
     @app.get("/workers")
     def workers():
-        return [{"name": w.name, "status": w.status, "queues": w.queues} for w in monitor.workers()]
+        return [{"name": w.name, "status": w.status, "queues": w.queues} for w in read_workers()]
+
+    def read_workers():
+        try:
+            return monitor.workers()
+        except NotImplementedError:
+            raise HTTPException(status_code=501, detail="Monitoring source does not provide workers") from None
 
     @app.get("/heartbeats")
     def heartbeats(stale_after_seconds: int = Query(default=60, gt=0)):
         now = datetime.now(timezone.utc)
         result = []
-        for worker in monitor.workers():
+        for worker in read_workers():
             heartbeat = worker.last_heartbeat
             if heartbeat is None:
                 state = "unknown"
@@ -33,7 +42,10 @@ def create_app(source: MonitoringSource | None = None) -> FastAPI:
 
     @app.get("/queues")
     def queues():
-        return monitor.queues()
+        try:
+            return monitor.queues()
+        except RedisError:
+            raise HTTPException(status_code=503, detail="Queue source unavailable") from None
 
     @app.get("/events")
     def events():
@@ -46,4 +58,17 @@ def create_app(source: MonitoringSource | None = None) -> FastAPI:
 
 
 snapshot_path = os.environ.get("QUEUEWATCH_SNAPSHOT")
-app = create_app(load_snapshot(snapshot_path) if snapshot_path else None)
+redis_url = os.environ.get("QUEUEWATCH_REDIS_URL")
+redis_keys = os.environ.get("QUEUEWATCH_REDIS_KEYS")
+if snapshot_path and (redis_url is not None or redis_keys is not None):
+    raise ValueError("Snapshot and Redis sources cannot be configured together")
+if redis_url is not None or redis_keys is not None:
+    if not redis_url or redis_keys is None:
+        raise ValueError("QUEUEWATCH_REDIS_URL and QUEUEWATCH_REDIS_KEYS are both required")
+    keys = json.loads(redis_keys)
+    if not isinstance(keys, list):
+        raise ValueError("QUEUEWATCH_REDIS_KEYS must be a JSON array")
+    source = RedisQueueSource(redis_url, keys)
+else:
+    source = load_snapshot(snapshot_path) if snapshot_path else None
+app = create_app(source)

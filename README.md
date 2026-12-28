@@ -77,3 +77,21 @@ L'interface exige les quatre routes `/workers`, `/queues`, `/heartbeats` et
 dans `frontend/dist`. Pour servir ces fichiers compilés, configurer le serveur
 web pour transmettre `/api/*` à l'API en retirant le préfixe `/api` ; le proxy
 de développement Vite assure ce routage uniquement pendant `npm run dev`.
+
+## Profondeur de listes Redis
+
+En option, définir `QUEUEWATCH_REDIS_URL` et `QUEUEWATCH_REDIS_KEYS` (un tableau
+JSON de clés Redis explicites) avant de lancer l'API, par exemple :
+
+```sh
+QUEUEWATCH_REDIS_URL=redis://127.0.0.1:6379/0 QUEUEWATCH_REDIS_KEYS='["mail","default"]' uv run --locked uvicorn queuewatch.app:app
+```
+
+La route `/queues` lit chaque clé avec `LLEN`, sans découverte ni modification
+de données. Elle renvoie 503 si Redis est inaccessible ou si une clé n'est pas
+une liste. Les clés et priorités Celery ne sont pas déduites : chaque clé est
+rapportée séparément, et l'utilisateur doit les configurer selon son installation.
+Les routes workers, heartbeats et events renvoient 501 avec cette source, car la
+profondeur Redis ne permet pas de déduire ces informations. La source Redis et
+`QUEUEWATCH_SNAPSHOT` sont exclusives. La connexion Redis est établie à la
+première lecture ; utiliser un compte Redis limité à ces clés et à `LLEN`.
