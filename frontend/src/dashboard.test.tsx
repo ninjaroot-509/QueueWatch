@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom/vitest';
 import { Dashboard } from './main';
 
@@ -41,4 +41,18 @@ test('keeps Redis queue data visible when other endpoints are unsupported', asyn
   expect(screen.getByText('mail')).toBeInTheDocument();
   expect(screen.getByText('Workers indisponibles.')).toBeInTheDocument();
   expect(screen.getByText('Événements indisponibles.')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', {name:'Workers'})).getByText('—')).toBeInTheDocument();
+});
+
+test('rejects malformed records without hiding other valid data', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ok:true, json: async () => {
+    if (url === '/api/workers') return [{name:'w1', status:'online', queues:null}];
+    if (url === '/api/queues') return [{name:'mail', depth:3}];
+    return [];
+  }})));
+  render(<Dashboard />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('workers : réponse invalide');
+  expect(screen.getByText('Workers indisponibles.')).toBeInTheDocument();
+  expect(screen.getByText('mail')).toBeInTheDocument();
+  expect(screen.queryByText('Aucun worker dans cet instantané.')).not.toBeInTheDocument();
 });
