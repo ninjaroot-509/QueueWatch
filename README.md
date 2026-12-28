@@ -63,3 +63,21 @@ fuseau et l'état `failure` ou `retry`. Plusieurs événements peuvent concerner
 la même tâche. Les anciens instantanés produisent une liste vide ; une source
 personnalisée sans méthode `events()` renvoie HTTP 501 pour cette route. Ces
 données sont statiques et ne constituent pas un historique Celery en direct.
+
+## Profondeur de listes Redis
+
+En option, définir `QUEUEWATCH_REDIS_URL` et `QUEUEWATCH_REDIS_KEYS` (un tableau
+JSON de clés Redis explicites) avant de lancer l'API, par exemple :
+
+```sh
+QUEUEWATCH_REDIS_URL=redis://127.0.0.1:6379/0 QUEUEWATCH_REDIS_KEYS='["mail","default"]' uv run --locked uvicorn queuewatch.app:app
+```
+
+La route `/queues` lit chaque clé avec `LLEN`, sans découverte ni modification
+de données. Elle renvoie 503 si Redis est inaccessible ou si une clé n'est pas
+une liste. Les clés et priorités Celery ne sont pas déduites : chaque clé est
+rapportée séparément, et l'utilisateur doit les configurer selon son installation.
+Les routes workers, heartbeats et events renvoient 501 avec cette source, car la
+profondeur Redis ne permet pas de déduire ces informations. La source Redis et
+`QUEUEWATCH_SNAPSHOT` sont exclusives. La connexion Redis est établie à la
+première lecture ; utiliser un compte Redis limité à ces clés et à `LLEN`.
