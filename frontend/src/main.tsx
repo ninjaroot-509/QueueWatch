@@ -8,6 +8,7 @@ type Heartbeat = {worker: string; state: string; last_heartbeat: string | null};
 type Event = {task_id: string; state: string; occurred_at: string; queue: string; worker: string};
 type Data = {workers: Worker[]; queues: Queue[]; heartbeats: Heartbeat[]; events: Event[]};
 const paths = ['workers', 'queues', 'heartbeats', 'events'] as const;
+const requestTimeoutMs = 10_000;
 type Path = typeof paths[number];
 
 function validRecord(path: Path, value: unknown): boolean {
@@ -31,14 +32,22 @@ export function Dashboard() {
     const abort = new AbortController();
     setLoading(true); setError('');
     Promise.all(paths.map(async path => {
+      const request = new AbortController();
+      const cancelRequest = () => request.abort();
+      abort.signal.addEventListener('abort', cancelRequest, {once: true});
+      let timedOut = false;
+      const timer = setTimeout(() => { timedOut = true; request.abort(); }, requestTimeoutMs);
       try {
-        const response = await fetch(`/api/${path}`, {signal: abort.signal});
+        const response = await fetch(`/api/${path}`, {signal: request.signal});
         if (!response.ok) throw new Error(`${path} : HTTP ${response.status}`);
         const body: unknown = await response.json();
         if (!Array.isArray(body) || !body.every(item => validRecord(path, item))) throw new Error(`${path} : réponse invalide`);
         return {path, body, error: ''};
       } catch (reason: unknown) {
-        return {path, body: [], error: reason instanceof Error ? reason.message : `${path} : erreur réseau`};
+        return {path, body: [], error: timedOut ? `${path} : délai dépassé` : reason instanceof Error ? reason.message : `${path} : erreur réseau`};
+      } finally {
+        clearTimeout(timer);
+        abort.signal.removeEventListener('abort', cancelRequest);
       }
     })).then(results => {
       if (abort.signal.aborted) return;
