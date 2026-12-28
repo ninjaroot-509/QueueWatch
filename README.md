@@ -50,3 +50,16 @@ du serveur. Le seuil en secondes est réglable avec `stale_after_seconds` (60 pa
 défaut, strictement positif). Un heartbeat est périmé si son âge dépasse le seuil.
 Ces données restent statiques jusqu'au redémarrage et ne prouvent pas la présence
 d'un worker réel ; aucun broker n'est contacté.
+
+Un instantané peut aussi contenir une liste facultative `events` :
+
+```json
+{"workers": [], "queues": [], "events": [{"task_id": "task-1", "state": "retry", "occurred_at": "2026-01-01T12:00:00Z", "queue": "mail", "worker": "worker-a"}]}
+```
+
+`GET /events` renvoie ces observations dans l'ordre fourni, sans modification.
+Chaque événement exige un identifiant, une file, un worker, un horodatage avec
+fuseau et l'état `failure` ou `retry`. Plusieurs événements peuvent concerner
+la même tâche. Les anciens instantanés produisent une liste vide ; une source
+personnalisée sans méthode `events()` renvoie HTTP 501 pour cette route. Ces
+données sont statiques et ne constituent pas un historique Celery en direct.

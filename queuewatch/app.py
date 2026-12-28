@@ -3,7 +3,7 @@
 import os
 from datetime import datetime, timezone
 
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 
 from queuewatch.monitor import LocalSnapshot, MonitoringSource
 from queuewatch.snapshot_file import load_snapshot
@@ -34,6 +34,13 @@ def create_app(source: MonitoringSource | None = None) -> FastAPI:
     @app.get("/queues")
     def queues():
         return monitor.queues()
+
+    @app.get("/events")
+    def events():
+        read_events = getattr(monitor, "events", None)
+        if not callable(read_events):
+            raise HTTPException(status_code=501, detail="Monitoring source does not provide events")
+        return read_events()
 
     return app
 
