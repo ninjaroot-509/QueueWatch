@@ -1,6 +1,7 @@
 """Read-only snapshots supplied by a local monitoring source."""
 
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 
@@ -9,6 +10,11 @@ class Worker:
     name: str
     status: str
     queues: tuple[str, ...]
+    last_heartbeat: datetime | None = None
+
+    def __post_init__(self):
+        if self.last_heartbeat is not None and self.last_heartbeat.utcoffset() is None:
+            raise ValueError("last_heartbeat must include a timezone")
 
 
 @dataclass(frozen=True)

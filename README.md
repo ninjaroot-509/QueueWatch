@@ -42,3 +42,11 @@ sont obligatoires ; les profondeurs doivent être des entiers positifs ou nuls.
 Les noms des workers et des files doivent être uniques dans leurs listes ; les
 noms des files associées aux workers ne peuvent pas être vides.
 Un fichier absent ou invalide empêche le démarrage avec une erreur explicite.
+
+Un worker peut inclure `"last_heartbeat": "2026-01-01T12:00:00Z"` dans
+l'instantané JSON. L'horodatage doit inclure un fuseau horaire. `GET /heartbeats`
+indique `fresh`, `stale`, `future` ou `unknown` pour chaque worker, selon l'heure
+du serveur. Le seuil en secondes est réglable avec `stale_after_seconds` (60 par
+défaut, strictement positif). Un heartbeat est périmé si son âge dépasse le seuil.
+Ces données restent statiques jusqu'au redémarrage et ne prouvent pas la présence
+d'un worker réel ; aucun broker n'est contacté.

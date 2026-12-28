@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
 
 from queuewatch.monitor import LocalSnapshot, Queue, Worker
 
@@ -13,6 +13,7 @@ class WorkerRecord(BaseModel):
     name: str = Field(min_length=1)
     status: str = Field(min_length=1)
     queues: list[Annotated[str, Field(min_length=1)]]
+    last_heartbeat: AwareDatetime | None = None
 
 
 class QueueRecord(BaseModel):
@@ -38,6 +39,6 @@ class SnapshotRecord(BaseModel):
 def load_snapshot(path: str | Path) -> LocalSnapshot:
     data = SnapshotRecord.model_validate_json(Path(path).read_bytes())
     return LocalSnapshot(
-        worker_data=tuple(Worker(w.name, w.status, tuple(w.queues)) for w in data.workers),
+        worker_data=tuple(Worker(w.name, w.status, tuple(w.queues), w.last_heartbeat) for w in data.workers),
         queue_data=tuple(Queue(q.name, q.depth) for q in data.queues),
     )

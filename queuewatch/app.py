@@ -1,8 +1,9 @@
 """Read-only HTTP interface for a monitoring snapshot."""
 
 import os
+from datetime import datetime, timezone
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
 
 from queuewatch.monitor import LocalSnapshot, MonitoringSource
 from queuewatch.snapshot_file import load_snapshot
@@ -14,7 +15,21 @@ def create_app(source: MonitoringSource | None = None) -> FastAPI:
 
     @app.get("/workers")
     def workers():
-        return monitor.workers()
+        return [{"name": w.name, "status": w.status, "queues": w.queues} for w in monitor.workers()]
+
+    @app.get("/heartbeats")
+    def heartbeats(stale_after_seconds: int = Query(default=60, gt=0)):
+        now = datetime.now(timezone.utc)
+        result = []
+        for worker in monitor.workers():
+            heartbeat = worker.last_heartbeat
+            if heartbeat is None:
+                state = "unknown"
+            else:
+                age = (now - heartbeat).total_seconds()
+                state = "future" if age < 0 else "stale" if age > stale_after_seconds else "fresh"
+            result.append({"worker": worker.name, "last_heartbeat": heartbeat, "state": state})
+        return result
 
     @app.get("/queues")
     def queues():
