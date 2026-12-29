@@ -86,7 +86,8 @@ Avec Node.js 22.13 ou plus récent, installer les dépendances avec `npm ci`.
 Lancer l'API sur `127.0.0.1:8000` comme indiqué ci-dessus, puis exécuter
 `npm run dev` et ouvrir l'adresse locale affichée par Vite. Le bouton Actualiser
 relit l'API ; il ne recharge pas le fichier JSON, lu uniquement au démarrage.
-L'interface lit les routes `/workers`, `/queues`, `/heartbeats` et `/events`.
+L'interface lit les routes `/workers`, `/queues`, `/heartbeats`, `/events` et
+`/queue-alerts` ; elle affiche les seuils et leur état sous forme de texte.
 Une erreur est affichée sans masquer les autres données disponibles.
 
 `npm test` exécute les tests d'interface et `npm run build` génère les fichiers

@@ -6,6 +6,33 @@ import { Dashboard } from './main';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+test('shows threshold alerts and recovery with text labels', async () => {
+  let recovered = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ok:true, json: async () => url === '/api/queue-alerts' ? [
+    {queue:'mail', threshold:3, depth:recovered ? 1 : 3, state:recovered ? 'normal' : 'alert'},
+    {queue:'unknown-queue', threshold:5, depth:null, state:'unknown'}] : []})));
+  render(<Dashboard />);
+  const section = await screen.findByRole('region', {name:'Alertes de profondeur'});
+  expect(within(section).getByText(/Seuil atteint/)).toHaveTextContent('Seuil : 3');
+  expect(within(section).getByText(/État inconnu/)).toHaveTextContent('Profondeur : inconnue');
+  recovered = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  await waitFor(() => expect(within(section).getByText(/Normal/)).toHaveTextContent('Profondeur : 1'));
+});
+
+test('distinguishes unconfigured alerts from endpoint failure', async () => {
+  let failed = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/queue-alerts' && failed
+    ? {ok:false, status:503} : {ok:true, json: async () => url === '/api/queues' ? [{name:'mail', depth:2}] : []}));
+  render(<Dashboard />);
+  expect(await screen.findByText('Aucun seuil configuré.')).toBeInTheDocument();
+  failed = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await screen.findByText('Alertes indisponibles.')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).toHaveTextContent('queue-alerts : HTTP 503');
+  expect(screen.getByText('mail')).toBeInTheDocument();
+});
+
 test('distinguishes unavailable queues from an empty queue after recovery', async () => {
   let available = false;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
@@ -65,6 +92,7 @@ test('shows snapshot data and refreshes on demand', async () => {
     '/api/queues': [{name:'mail', depth:3}],
     '/api/heartbeats': [{worker:'w1', state:'stale', last_heartbeat:null}],
     '/api/events': [{task_id:'task-1', state:'retry', occurred_at:'2026-01-01T00:00:00Z', queue:'mail', worker:'w1'}],
+    '/api/queue-alerts': [],
   };
   const fetcher = vi.fn(async (url: string) => ({ok:true, json: async () => payloads[url]}));
   vi.stubGlobal('fetch', fetcher);
@@ -75,7 +103,7 @@ test('shows snapshot data and refreshes on demand', async () => {
   expect(screen.getByRole('region', {name:'Tableau des événements'})).toHaveAttribute('tabindex', '0');
   expect(screen.getAllByText('3')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(8));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(10));
 });
 
 test('reports API errors and allows retry', async () => {
