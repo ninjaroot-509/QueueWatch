@@ -101,3 +101,8 @@ Les routes workers, heartbeats et events renvoient 501 avec cette source, car la
 profondeur Redis ne permet pas de déduire ces informations. La source Redis et
 `QUEUEWATCH_SNAPSHOT` sont exclusives. La connexion Redis est établie à la
 première lecture ; utiliser un compte Redis limité à ces clés et à `LLEN`.
+Si une lecture échoue pendant la collecte, `/queues` renvoie 503 pour l'ensemble
+de la réponse plutôt qu'une liste partielle ou des zéros inventés. Une liste vide
+dans un instantané signifie qu'aucune file n'a été fournie ; une profondeur zéro
+est une observation. Avec Redis, `LLEN` renvoie zéro aussi bien pour une clé
+absente que pour une liste vide : cette source ne distingue pas ces deux cas.
