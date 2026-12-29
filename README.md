@@ -89,6 +89,9 @@ relit l'API ; il ne recharge pas le fichier JSON, lu uniquement au démarrage.
 L'interface lit les routes `/workers`, `/queues`, `/heartbeats`, `/events` et
 `/queue-alerts` ; elle affiche les seuils et leur état sous forme de texte.
 Une erreur est affichée sans masquer les autres données disponibles.
+L'historique en mémoire de l'onglet conserve les dix derniers relevés non vides
+de `/queues` ; une erreur ne crée aucun relevé. Il disparaît au rechargement ou
+à la fermeture de l'onglet et ne constitue pas un historique persistant.
 
 `npm test` exécute les tests d'interface et `npm run build` génère les fichiers
 dans `frontend/dist`. Pour servir ces fichiers compilés, configurer le serveur
