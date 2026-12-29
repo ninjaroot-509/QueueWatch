@@ -3,6 +3,7 @@
 import os
 import json
 from datetime import datetime, timezone
+from collections.abc import Callable
 
 from fastapi import FastAPI, HTTPException, Query
 from redis.exceptions import RedisError
@@ -12,7 +13,7 @@ from queuewatch.snapshot_file import load_snapshot
 from queuewatch.redis_source import RedisQueueSource
 
 
-def create_app(source: MonitoringSource | None = None) -> FastAPI:
+def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], datetime] | None = None) -> FastAPI:
     app = FastAPI(title="QueueWatch")
     monitor = source if source is not None else LocalSnapshot()
 
@@ -28,7 +29,7 @@ def create_app(source: MonitoringSource | None = None) -> FastAPI:
 
     @app.get("/heartbeats")
     def heartbeats(stale_after_seconds: int = Query(default=60, gt=0)):
-        now = datetime.now(timezone.utc)
+        now = clock() if clock is not None else datetime.now(timezone.utc)
         result = []
         for worker in read_workers():
             heartbeat = worker.last_heartbeat
@@ -37,7 +38,15 @@ def create_app(source: MonitoringSource | None = None) -> FastAPI:
             else:
                 age = (now - heartbeat).total_seconds()
                 state = "future" if age < 0 else "stale" if age > stale_after_seconds else "fresh"
-            result.append({"worker": worker.name, "last_heartbeat": heartbeat, "state": state})
+            # Availability is an inference from the supplied snapshot, not a live probe.
+            if worker.status.lower() == "offline" or state == "stale":
+                availability = "offline"
+            elif worker.status.lower() == "online" and state == "fresh":
+                availability = "online"
+            else:
+                availability = "unknown"
+            result.append({"worker": worker.name, "last_heartbeat": heartbeat, "state": state,
+                           "availability": availability})
         return result
 
     @app.get("/queues")
