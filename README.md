@@ -89,6 +89,8 @@ relit l'API ; il ne recharge pas le fichier JSON, lu uniquement au démarrage.
 L'interface lit les routes `/workers`, `/queues`, `/heartbeats`, `/events` et
 `/queue-alerts` ; elle affiche les seuils et leur état sous forme de texte.
 Une erreur est affichée sans masquer les autres données disponibles.
+Les événements peuvent être filtrés localement par nom de file et par état ;
+la réinitialisation affiche de nouveau tous les événements chargés.
 L'historique en mémoire de l'onglet conserve les dix derniers relevés non vides
 de `/queues` ; une erreur ne crée aucun relevé. Il disparaît au rechargement ou
 à la fermeture de l'onglet et ne constitue pas un historique persistant.
