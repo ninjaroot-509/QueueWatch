@@ -50,6 +50,12 @@ du serveur. Le seuil en secondes est réglable avec `stale_after_seconds` (60 pa
 défaut, strictement positif). Un heartbeat est périmé si son âge dépasse le seuil.
 Ces données restent statiques jusqu'au redémarrage et ne prouvent pas la présence
 d'un worker réel ; aucun broker n'est contacté.
+La réponse inclut aussi `availability` : `offline` si le statut fourni est
+`offline` ou si le heartbeat est périmé, `online` pour un statut `online` avec
+heartbeat récent, et `unknown` sinon. Il s'agit d'une déduction à partir des
+données fournies, et non d'une vérification de connexion. Une source personnalisée
+peut fournir de nouveaux instantanés ; l'horloge de `create_app` est injectable
+pour tester les changements d'état.
 
 Un instantané peut aussi contenir une liste facultative `events` :
 

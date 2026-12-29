@@ -13,6 +13,27 @@ from queuewatch.snapshot_file import load_snapshot
 
 
 class HeartbeatTest(unittest.TestCase):
+    def test_offline_and_reconnection_with_controlled_clock(self):
+        now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+        class ChangingSource:
+            snapshot = LocalSnapshot(worker_data=(Worker('worker', 'online', (), now - timedelta(seconds=61)),
+                                                 Worker('missing', 'online', ())))
+            def workers(self):
+                return self.snapshot.workers()
+            def queues(self):
+                return self.snapshot.queues()
+
+        source = ChangingSource()
+        with TestClient(create_app(source, clock=lambda: now)) as client:
+            before = client.get('/heartbeats').json()
+            self.assertEqual([(item['state'], item['availability']) for item in before],
+                             [('stale', 'offline'), ('unknown', 'unknown')])
+            source.snapshot = LocalSnapshot(worker_data=(Worker('worker', 'online', (), now),
+                                                        Worker('missing', 'offline', ())))
+            after = client.get('/heartbeats').json()
+            self.assertEqual([(item['state'], item['availability']) for item in after],
+                             [('fresh', 'online'), ('unknown', 'offline')])
+
     def test_freshness_and_existing_worker_response(self):
         now = datetime.now(timezone.utc)
         workers = (Worker("fresh", "online", (), now - timedelta(seconds=5)),
