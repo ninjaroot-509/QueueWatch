@@ -6,6 +6,31 @@ import { Dashboard } from './main';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+test('shows inferred availability as text and refreshes after recovery', async () => {
+  let recovered = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ok:true, json: async () => {
+    if (url === '/api/workers') return [{name:'w1', status:'online', queues:[]}, {name:'w2', status:'online', queues:[]}];
+    if (url === '/api/heartbeats') return [{worker:'w1', state: recovered ? 'fresh' : 'stale', last_heartbeat:null, availability: recovered ? 'online' : 'offline'}, {worker:'w2', state:'unknown', last_heartbeat:null, availability:'unknown'}];
+    return [];
+  }})));
+  render(<Dashboard />);
+  const row = await screen.findByRole('row', {name:/w1/});
+  expect(within(row).getByText('Hors ligne')).toBeInTheDocument();
+  expect(within(screen.getByRole('row', {name:/w2/})).getByText('Inconnu')).toBeInTheDocument();
+  expect(screen.getByRole('columnheader', {name:'Disponibilité déduite'})).toBeInTheDocument();
+  recovered = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  await waitFor(() => expect(within(row).getByText('En ligne')).toBeInTheDocument());
+});
+
+test('shows availability unavailable when heartbeat endpoint fails', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/heartbeats'
+    ? {ok:false, status:503} : {ok:true, json: async () => url === '/api/workers' ? [{name:'w1', status:'online', queues:[]}] : []}));
+  render(<Dashboard />);
+  const row = await screen.findByRole('row', {name:/w1/});
+  expect(within(row).getByText('Indisponible')).toBeInTheDocument();
+});
+
 test('keeps the queue total exact beyond the safe integer range', async () => {
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ok:true, json: async () =>
     url === '/api/queues' ? [{name:'a', depth:Number.MAX_SAFE_INTEGER}, {name:'b', depth:2}] : []
