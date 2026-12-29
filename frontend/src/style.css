@@ -4,3 +4,4 @@
 
 section[aria-labelledby="queue-alerts"]{overflow-wrap:anywhere}
 section[aria-labelledby="queue-history"]{overflow-wrap:anywhere}
+.queue-list li{grid-template-columns:minmax(0,1fr) auto}.queue-list li span{overflow-wrap:anywhere}
