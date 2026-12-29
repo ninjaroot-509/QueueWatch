@@ -7,3 +7,4 @@ section[aria-labelledby="queue-history"]{overflow-wrap:anywhere}
 .queue-list li{grid-template-columns:minmax(0,1fr) auto}.queue-list li span{overflow-wrap:anywhere}
 .event-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:16px}.event-filters label{display:flex;flex-direction:column;gap:6px}.event-filters input,.event-filters select{max-width:100%;font:inherit;padding:8px;border:1px solid #9cb2ca;border-radius:7px;background:white;color:#17233b}
 .event-stats{overflow-wrap:anywhere}
+section[aria-labelledby="scheduled"]{overflow-wrap:anywhere}
