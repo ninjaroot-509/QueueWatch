@@ -6,6 +6,31 @@ import { Dashboard } from './main';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+test('summarizes filtered events and distinct tasks per queue without inventing data', async () => {
+  let failed = false;
+  const events = [
+    {task_id:'task-a', state:'retry', occurred_at:'2026-01-01T00:00:00Z', queue:'mail', worker:'w'},
+    {task_id:'task-a', state:'retry', occurred_at:'2026-01-01T00:01:00Z', queue:'mail', worker:'w'},
+    {task_id:'task-a', state:'failure', occurred_at:'2026-01-01T00:02:00Z', queue:'mail', worker:'w'},
+    {task_id:'task-b', state:'failure', occurred_at:'2026-01-01T00:03:00Z', queue:'other', worker:'w'},
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/events' && failed
+    ? {ok:false, status:503} : {ok:true, json: async () => url === '/api/events' ? events : []}));
+  render(<Dashboard />);
+  expect(await screen.findByText(/Échecs : 1 — Tentatives : 2 — Tâches distinctes : 1/)).toBeInTheDocument();
+  expect(screen.getByText(/Échecs : 1 — Tentatives : 0 — Tâches distinctes : 1/)).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', {name:'État'}), {target:{value:'retry'}});
+  expect(screen.getByText(/Échecs : 0 — Tentatives : 2 — Tâches distinctes : 1/)).toBeInTheDocument();
+  expect(screen.queryByText(/Échecs : 1 — Tentatives : 0/)).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('searchbox', {name:'File'}), {target:{value:'missing'}});
+  expect(screen.getByText('Aucun événement ne correspond aux filtres.')).toBeInTheDocument();
+  expect(screen.queryByText('Synthèse des événements filtrés')).not.toBeInTheDocument();
+  failed = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await screen.findByText('Événements indisponibles.')).toBeInTheDocument();
+  expect(screen.queryByText('Synthèse des événements filtrés')).not.toBeInTheDocument();
+});
+
 test('filters events by queue and state while preserving repeated events and reset', async () => {
   const events = [
     {task_id:'task-a', state:'retry', occurred_at:'2026-01-01T00:00:00Z', queue:'mail', worker:'w'},
