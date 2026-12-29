@@ -6,6 +6,26 @@ import { Dashboard } from './main';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+test('distinguishes unavailable queues from an empty queue after recovery', async () => {
+  let available = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/queues' && !available) return {ok:false, status:503};
+    return {ok:true, json: async () => url === '/api/queues' ? [{name:'mail', depth:0}] : []};
+  }));
+  render(<Dashboard />);
+  expect(await screen.findByRole('alert')).toHaveTextContent('queues : HTTP 503');
+  const queues = screen.getByRole('region', {name:'Files'});
+  expect(within(queues).getByText('Files indisponibles.')).toBeInTheDocument();
+  expect(within(queues).queryByText('0')).not.toBeInTheDocument();
+  expect(screen.queryByText('Messages en attente')).not.toBeInTheDocument();
+  available = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await within(queues).findByText('mail')).toBeInTheDocument();
+  expect(within(queues).getByText('0')).toBeInTheDocument();
+  expect(screen.getByText('Messages en attente').nextElementSibling).toHaveTextContent('0');
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
 test('shows inferred availability as text and refreshes after recovery', async () => {
   let recovered = false;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ok:true, json: async () => {
