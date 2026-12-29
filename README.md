@@ -70,6 +70,16 @@ la même tâche. Les anciens instantanés produisent une liste vide ; une source
 personnalisée sans méthode `events()` renvoie HTTP 501 pour cette route. Ces
 données sont statiques et ne constituent pas un historique Celery en direct.
 
+## Alertes de profondeur
+
+`QUEUEWATCH_QUEUE_THRESHOLDS='{"mail": 10, "default": 25}'` configure des
+seuils facultatifs par nom de file (entiers positifs ou nuls). `GET /queue-alerts`
+retourne uniquement les files configurées : `alert` lorsque la profondeur est
+supérieure ou égale au seuil, `normal` en dessous, et `unknown` sans mesure ou
+si la lecture Redis échoue. La profondeur est alors `null`. Sans seuil, la liste
+est vide. Chaque requête réévalue l'état ; il n'y a ni historique ni notification.
+Une clé Redis absente reste indiscernable d'une liste vide avec `LLEN`.
+
 ## Interface locale
 
 Avec Node.js 22.13 ou plus récent, installer les dépendances avec `npm ci`.

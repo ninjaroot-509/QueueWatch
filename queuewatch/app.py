@@ -13,9 +13,14 @@ from queuewatch.snapshot_file import load_snapshot
 from queuewatch.redis_source import RedisQueueSource
 
 
-def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], datetime] | None = None) -> FastAPI:
+def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], datetime] | None = None,
+               queue_thresholds: dict[str, int] | None = None) -> FastAPI:
     app = FastAPI(title="QueueWatch")
     monitor = source if source is not None else LocalSnapshot()
+    thresholds = dict(queue_thresholds) if queue_thresholds is not None else {}
+    if any(not isinstance(name, str) or not name or type(limit) is not int or limit < 0
+           for name, limit in thresholds.items()):
+        raise ValueError("Queue thresholds must map non-empty names to non-negative integers")
 
     @app.get("/workers")
     def workers():
@@ -56,6 +61,19 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
         except RedisError:
             raise HTTPException(status_code=503, detail="Queue source unavailable") from None
 
+    @app.get("/queue-alerts")
+    def queue_alerts():
+        if not thresholds:
+            return []
+        try:
+            depths = {queue.name: queue.depth for queue in monitor.queues()}
+        except RedisError:
+            depths = {}
+        return [{"queue": name, "threshold": limit, "depth": depths.get(name),
+                 "state": "unknown" if name not in depths else
+                          "alert" if depths[name] >= limit else "normal"}
+                for name, limit in thresholds.items()]
+
     @app.get("/events")
     def events():
         read_events = getattr(monitor, "events", None)
@@ -80,4 +98,8 @@ if redis_url is not None or redis_keys is not None:
     source = RedisQueueSource(redis_url, keys)
 else:
     source = load_snapshot(snapshot_path) if snapshot_path else None
-app = create_app(source)
+raw_thresholds = os.environ.get("QUEUEWATCH_QUEUE_THRESHOLDS")
+thresholds = json.loads(raw_thresholds) if raw_thresholds is not None else {}
+if not isinstance(thresholds, dict):
+    raise ValueError("QUEUEWATCH_QUEUE_THRESHOLDS must be a JSON object")
+app = create_app(source, queue_thresholds=thresholds)
