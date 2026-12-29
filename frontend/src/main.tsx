@@ -4,7 +4,7 @@ import './style.css';
 
 type Worker = {name: string; status: string; queues: string[]};
 type Queue = {name: string; depth: number};
-type Heartbeat = {worker: string; state: string; last_heartbeat: string | null};
+type Heartbeat = {worker: string; state: string; last_heartbeat: string | null; availability?: 'online' | 'offline' | 'unknown'};
 type Event = {task_id: string; state: string; occurred_at: string; queue: string; worker: string};
 type Data = {workers: Worker[]; queues: Queue[]; heartbeats: Heartbeat[]; events: Event[]};
 const paths = ['workers', 'queues', 'heartbeats', 'events'] as const;
@@ -17,7 +17,7 @@ function validRecord(path: Path, value: unknown): boolean {
   switch (path) {
     case 'workers': return typeof record.name === 'string' && typeof record.status === 'string' && Array.isArray(record.queues) && record.queues.every(item => typeof item === 'string');
     case 'queues': return typeof record.name === 'string' && Number.isSafeInteger(record.depth) && (record.depth as number) >= 0;
-    case 'heartbeats': return typeof record.worker === 'string' && typeof record.state === 'string' && (record.last_heartbeat === null || typeof record.last_heartbeat === 'string');
+    case 'heartbeats': return typeof record.worker === 'string' && typeof record.state === 'string' && (record.last_heartbeat === null || typeof record.last_heartbeat === 'string') && (record.availability === undefined || record.availability === 'online' || record.availability === 'offline' || record.availability === 'unknown');
     case 'events': return ['task_id', 'state', 'occurred_at', 'queue', 'worker'].every(key => typeof record[key] === 'string');
   }
 }
@@ -59,6 +59,11 @@ export function Dashboard() {
     return () => abort.abort();
   }, [revision]);
   const heartbeat = (name: string) => data?.heartbeats.find(item => item.worker === name)?.state ?? (failures.includes('heartbeats') ? 'indisponible' : 'unknown');
+  const availability = (name: string) => {
+    if (failures.includes('heartbeats')) return 'Indisponible';
+    const value = data?.heartbeats.find(item => item.worker === name)?.availability;
+    return value === 'online' ? 'En ligne' : value === 'offline' ? 'Hors ligne' : 'Inconnu';
+  };
   return <main className="shell">
     <header><div className="brand"><span className="mark" aria-hidden="true">Q</span><strong>QueueWatch</strong><span className="scope">Source locale</span></div>
       <button onClick={() => setRevision(n => n + 1)} disabled={loading}>{loading ? 'Actualisation…' : 'Actualiser'}</button></header>
@@ -70,7 +75,7 @@ export function Dashboard() {
       <section aria-labelledby="queues"><div className="heading"><h2 id="queues">Files</h2><span>{failures.includes('queues') ? '—' : data.queues.length}</span></div>
         {failures.includes('queues') ? <p className="empty">Files indisponibles.</p> : data.queues.length === 0 ? <p className="empty">Aucune file dans cet instantané.</p> : <ul className="queue-list">{data.queues.map(q => <li key={q.name}><span>{q.name}</span><strong>{q.depth}</strong><small>en attente</small></li>)}</ul>}</section>
       <section aria-labelledby="workers"><div className="heading"><h2 id="workers">Workers</h2><span>{failures.includes('workers') ? '—' : data.workers.length}</span></div>
-        {failures.includes('workers') ? <p className="empty">Workers indisponibles.</p> : data.workers.length === 0 ? <p className="empty">Aucun worker dans cet instantané.</p> : <><p className="scroll-hint" id="workers-scroll-hint">Faites défiler horizontalement si nécessaire.</p><div className="table-wrap" role="region" aria-label="Tableau des workers" aria-describedby="workers-scroll-hint" tabIndex={0}><table><thead><tr><th>Nom</th><th>État</th><th>Heartbeat</th><th>Files</th></tr></thead><tbody>{data.workers.map(w => <tr key={w.name}><th scope="row">{w.name}</th><td>{w.status}</td><td><span className={`status ${heartbeat(w.name)}`}>{heartbeat(w.name)}</span></td><td>{w.queues.join(', ') || '—'}</td></tr>)}</tbody></table></div></>}</section>
+        {failures.includes('workers') ? <p className="empty">Workers indisponibles.</p> : data.workers.length === 0 ? <p className="empty">Aucun worker dans cet instantané.</p> : <><p className="scroll-hint" id="workers-scroll-hint">Faites défiler horizontalement si nécessaire.</p><p>Disponibilité déduite des données fournies, sans vérification de connexion.</p><div className="table-wrap" role="region" aria-label="Tableau des workers" aria-describedby="workers-scroll-hint" tabIndex={0}><table><thead><tr><th>Nom</th><th>État</th><th>Heartbeat</th><th>Disponibilité déduite</th><th>Files</th></tr></thead><tbody>{data.workers.map(w => <tr key={w.name}><th scope="row">{w.name}</th><td>{w.status}</td><td><span className={`status ${heartbeat(w.name)}`}>{heartbeat(w.name)}</span></td><td>{availability(w.name)}</td><td>{w.queues.join(', ') || '—'}</td></tr>)}</tbody></table></div></>}</section>
       <section className="events" aria-labelledby="events"><div className="heading"><h2 id="events">Échecs et tentatives</h2><span>{failures.includes('events') ? '—' : data.events.length}</span></div>
         {failures.includes('events') ? <p className="empty">Événements indisponibles.</p> : data.events.length === 0 ? <p className="empty">Aucun événement dans cet instantané.</p> : <><p className="scroll-hint" id="events-scroll-hint">Faites défiler horizontalement si nécessaire.</p><div className="table-wrap" role="region" aria-label="Tableau des événements" aria-describedby="events-scroll-hint" tabIndex={0}><table><thead><tr><th>Tâche</th><th>État</th><th>File</th><th>Worker</th><th>Horodatage</th></tr></thead><tbody>{data.events.map((e, i) => <tr key={`${e.task_id}-${i}`}><th scope="row">{e.task_id}</th><td>{e.state}</td><td>{e.queue}</td><td>{e.worker}</td><td><time dateTime={e.occurred_at}>{e.occurred_at}</time></td></tr>)}</tbody></table></div></>}</section>
     </div>}
