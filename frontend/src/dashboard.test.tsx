@@ -6,6 +6,25 @@ import { Dashboard } from './main';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+test('shows scheduled observations and distinguishes missing source data', async () => {
+  let failed = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/scheduled' && failed ? {ok:false, status:501} :
+    {ok:true, json: async () => url === '/api/scheduled' ? [{task_id:'a', name:'send', queue:'mail', eta:'2026-01-01T12:00:00-05:00'}] : []}));
+  render(<Dashboard />);
+  const section = await screen.findByRole('region', {name:'Tâches prévues'});
+  expect(within(section).getByText(/send/)).toHaveTextContent('mail');
+  expect(within(section).getByText('2026-01-01T12:00:00-05:00')).toHaveAttribute('datetime', '2026-01-01T12:00:00-05:00');
+  failed = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await within(section).findByText('Tâches prévues indisponibles.')).toBeInTheDocument();
+});
+
+test('shows empty scheduled snapshot without implying unavailable data', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => ({ok:true, json: async () => []})));
+  render(<Dashboard />);
+  expect(await screen.findByText('Aucune tâche prévue dans cet instantané.')).toBeInTheDocument();
+});
+
 test('summarizes filtered events and distinct tasks per queue without inventing data', async () => {
   let failed = false;
   const events = [
@@ -164,6 +183,7 @@ test('shows snapshot data and refreshes on demand', async () => {
     '/api/heartbeats': [{worker:'w1', state:'stale', last_heartbeat:null}],
     '/api/events': [{task_id:'task-1', state:'retry', occurred_at:'2026-01-01T00:00:00Z', queue:'mail', worker:'w1'}],
     '/api/queue-alerts': [],
+    '/api/scheduled': [],
   };
   const fetcher = vi.fn(async (url: string) => ({ok:true, json: async () => payloads[url]}));
   vi.stubGlobal('fetch', fetcher);
@@ -174,7 +194,7 @@ test('shows snapshot data and refreshes on demand', async () => {
   expect(screen.getByRole('region', {name:'Tableau des événements'})).toHaveAttribute('tabindex', '0');
   expect(screen.getAllByText('3')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(10));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(12));
 });
 
 test('reports API errors and allows retry', async () => {

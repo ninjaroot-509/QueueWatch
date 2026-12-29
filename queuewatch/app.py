@@ -81,6 +81,13 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
             raise HTTPException(status_code=501, detail="Monitoring source does not provide events")
         return read_events()
 
+    @app.get("/scheduled")
+    def scheduled():
+        read_scheduled = getattr(monitor, "scheduled", None)
+        if not callable(read_scheduled):
+            raise HTTPException(status_code=501, detail="Monitoring source does not provide scheduled tasks")
+        return read_scheduled()
+
     return app
 
 

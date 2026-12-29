@@ -70,6 +70,13 @@ la même tâche. Les anciens instantanés produisent une liste vide ; une source
 personnalisée sans méthode `events()` renvoie HTTP 501 pour cette route. Ces
 données sont statiques et ne constituent pas un historique Celery en direct.
 
+Un instantané peut inclure `"scheduled"`, liste de tâches prévues avec
+`task_id`, `name`, `queue` et `eta` (horodatage avec fuseau obligatoire).
+`GET /scheduled` et la vue « Tâches prévues » affichent ces observations en
+lecture seule. Un ancien instantané donne une liste vide ; une source sans
+support renvoie 501. Ces données synthétiques ne programment aucune tâche et
+ne prouvent pas l'état d'un ordonnanceur réel.
+
 ## Alertes de profondeur
 
 `QUEUEWATCH_QUEUE_THRESHOLDS='{"mail": 10, "default": 25}'` configure des
@@ -87,7 +94,7 @@ Lancer l'API sur `127.0.0.1:8000` comme indiqué ci-dessus, puis exécuter
 `npm run dev` et ouvrir l'adresse locale affichée par Vite. Le bouton Actualiser
 relit l'API ; il ne recharge pas le fichier JSON, lu uniquement au démarrage.
 L'interface lit les routes `/workers`, `/queues`, `/heartbeats`, `/events` et
-`/queue-alerts` ; elle affiche les seuils et leur état sous forme de texte.
+`/queue-alerts` et `/scheduled` ; elle affiche les seuils et leur état sous forme de texte.
 Une erreur est affichée sans masquer les autres données disponibles.
 Les événements peuvent être filtrés localement par nom de file et par état ;
 la réinitialisation affiche de nouveau tous les événements chargés.

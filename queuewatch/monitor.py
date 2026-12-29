@@ -32,6 +32,18 @@ class TaskEvent:
     worker: str
 
 
+@dataclass(frozen=True)
+class ScheduledTask:
+    task_id: str
+    name: str
+    queue: str
+    eta: datetime
+
+    def __post_init__(self):
+        if self.eta.utcoffset() is None:
+            raise ValueError("eta must include a timezone")
+
+
 class MonitoringSource(Protocol):
     def workers(self) -> tuple[Worker, ...]: ...
     def queues(self) -> tuple[Queue, ...]: ...
@@ -44,6 +56,7 @@ class LocalSnapshot:
     worker_data: tuple[Worker, ...] = ()
     queue_data: tuple[Queue, ...] = ()
     event_data: tuple[TaskEvent, ...] = ()
+    scheduled_data: tuple[ScheduledTask, ...] = ()
 
     def workers(self) -> tuple[Worker, ...]:
         return self.worker_data
@@ -53,3 +66,6 @@ class LocalSnapshot:
 
     def events(self) -> tuple[TaskEvent, ...]:
         return self.event_data
+
+    def scheduled(self) -> tuple[ScheduledTask, ...]:
+        return self.scheduled_data
