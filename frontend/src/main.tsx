@@ -6,8 +6,9 @@ type Worker = {name: string; status: string; queues: string[]};
 type Queue = {name: string; depth: number};
 type Heartbeat = {worker: string; state: string; last_heartbeat: string | null; availability?: 'online' | 'offline' | 'unknown'};
 type Event = {task_id: string; state: string; occurred_at: string; queue: string; worker: string};
-type Data = {workers: Worker[]; queues: Queue[]; heartbeats: Heartbeat[]; events: Event[]};
-const paths = ['workers', 'queues', 'heartbeats', 'events'] as const;
+type QueueAlert = {queue: string; threshold: number; depth: number | null; state: 'alert' | 'normal' | 'unknown'};
+type Data = {workers: Worker[]; queues: Queue[]; heartbeats: Heartbeat[]; events: Event[]; alerts: QueueAlert[]};
+const paths = ['workers', 'queues', 'heartbeats', 'events', 'queue-alerts'] as const;
 const requestTimeoutMs = 10_000;
 type Path = typeof paths[number];
 
@@ -19,6 +20,7 @@ function validRecord(path: Path, value: unknown): boolean {
     case 'queues': return typeof record.name === 'string' && Number.isSafeInteger(record.depth) && (record.depth as number) >= 0;
     case 'heartbeats': return typeof record.worker === 'string' && typeof record.state === 'string' && (record.last_heartbeat === null || typeof record.last_heartbeat === 'string') && (record.availability === undefined || record.availability === 'online' || record.availability === 'offline' || record.availability === 'unknown');
     case 'events': return ['task_id', 'state', 'occurred_at', 'queue', 'worker'].every(key => typeof record[key] === 'string');
+    case 'queue-alerts': return typeof record.queue === 'string' && Number.isSafeInteger(record.threshold) && (record.threshold as number) >= 0 && (record.state === 'unknown' ? record.depth === null : (record.state === 'normal' || record.state === 'alert') && Number.isSafeInteger(record.depth) && (record.depth as number) >= 0);
   }
 }
 
@@ -51,8 +53,8 @@ export function Dashboard() {
       }
     })).then(results => {
       if (abort.signal.aborted) return;
-      const [workers, queues, heartbeats, events] = results.map(result => result.body);
-      setData({workers, queues, heartbeats, events} as Data);
+      const [workers, queues, heartbeats, events, alerts] = results.map(result => result.body);
+      setData({workers, queues, heartbeats, events, alerts} as Data);
       setFailures(results.filter(result => result.error).map(result => result.path));
       setError(results.filter(result => result.error).map(result => result.error).join('; '));
     }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
@@ -74,6 +76,8 @@ export function Dashboard() {
     {data && <div className="content">
       <section aria-labelledby="queues"><div className="heading"><h2 id="queues">Files</h2><span>{failures.includes('queues') ? '—' : data.queues.length}</span></div>
         {failures.includes('queues') ? <p className="empty">Files indisponibles.</p> : data.queues.length === 0 ? <p className="empty">Aucune file dans cet instantané.</p> : <ul className="queue-list">{data.queues.map(q => <li key={q.name}><span>{q.name}</span><strong>{q.depth}</strong><small>en attente</small></li>)}</ul>}</section>
+      <section aria-labelledby="queue-alerts"><div className="heading"><h2 id="queue-alerts">Alertes de profondeur</h2><span>{failures.includes('queue-alerts') ? '—' : data.alerts.length}</span></div>
+        {failures.includes('queue-alerts') ? <p className="empty">Alertes indisponibles.</p> : data.alerts.length === 0 ? <p className="empty">Aucun seuil configuré.</p> : <ul>{data.alerts.map(a => <li key={a.queue}><strong>{a.queue}</strong> — Seuil : {a.threshold} — Profondeur : {a.depth === null ? 'inconnue' : a.depth} — {a.state === 'alert' ? 'Seuil atteint' : a.state === 'normal' ? 'Normal' : 'État inconnu'}</li>)}</ul>}</section>
       <section aria-labelledby="workers"><div className="heading"><h2 id="workers">Workers</h2><span>{failures.includes('workers') ? '—' : data.workers.length}</span></div>
         {failures.includes('workers') ? <p className="empty">Workers indisponibles.</p> : data.workers.length === 0 ? <p className="empty">Aucun worker dans cet instantané.</p> : <><p className="scroll-hint" id="workers-scroll-hint">Faites défiler horizontalement si nécessaire.</p><p>Disponibilité déduite des données fournies, sans vérification de connexion.</p><div className="table-wrap" role="region" aria-label="Tableau des workers" aria-describedby="workers-scroll-hint" tabIndex={0}><table><thead><tr><th>Nom</th><th>État</th><th>Heartbeat</th><th>Disponibilité déduite</th><th>Files</th></tr></thead><tbody>{data.workers.map(w => <tr key={w.name}><th scope="row">{w.name}</th><td>{w.status}</td><td><span className={`status ${heartbeat(w.name)}`}>{heartbeat(w.name)}</span></td><td>{availability(w.name)}</td><td>{w.queues.join(', ') || '—'}</td></tr>)}</tbody></table></div></>}</section>
       <section className="events" aria-labelledby="events"><div className="heading"><h2 id="events">Échecs et tentatives</h2><span>{failures.includes('events') ? '—' : data.events.length}</span></div>
