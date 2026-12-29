@@ -4,6 +4,8 @@ import './style.css';
 
 type Worker = {name: string; status: string; queues: string[]};
 type Queue = {name: string; depth: number};
+type QueueReading = {time: string; queues: Queue[]};
+const historyLimit = 10;
 type Heartbeat = {worker: string; state: string; last_heartbeat: string | null; availability?: 'online' | 'offline' | 'unknown'};
 type Event = {task_id: string; state: string; occurred_at: string; queue: string; worker: string};
 type QueueAlert = {queue: string; threshold: number; depth: number | null; state: 'alert' | 'normal' | 'unknown'};
@@ -30,6 +32,7 @@ export function Dashboard() {
   const [failures, setFailures] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [history, setHistory] = useState<QueueReading[]>([]);
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true); setError('');
@@ -55,6 +58,10 @@ export function Dashboard() {
       if (abort.signal.aborted) return;
       const [workers, queues, heartbeats, events, alerts] = results.map(result => result.body);
       setData({workers, queues, heartbeats, events, alerts} as Data);
+      if (!results[1].error && queues.length > 0) {
+        const reading: QueueReading = {time: new Date().toISOString(), queues: queues as Queue[]};
+        setHistory(previous => [reading, ...previous].slice(0, historyLimit));
+      }
       setFailures(results.filter(result => result.error).map(result => result.path));
       setError(results.filter(result => result.error).map(result => result.error).join('; '));
     }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
@@ -76,6 +83,9 @@ export function Dashboard() {
     {data && <div className="content">
       <section aria-labelledby="queues"><div className="heading"><h2 id="queues">Files</h2><span>{failures.includes('queues') ? '—' : data.queues.length}</span></div>
         {failures.includes('queues') ? <p className="empty">Files indisponibles.</p> : data.queues.length === 0 ? <p className="empty">Aucune file dans cet instantané.</p> : <ul className="queue-list">{data.queues.map(q => <li key={q.name}><span>{q.name}</span><strong>{q.depth}</strong><small>en attente</small></li>)}</ul>}</section>
+      <section aria-labelledby="queue-history"><div className="heading"><h2 id="queue-history">Historique de la session</h2><span>{history.length}</span></div>
+        <p>Derniers relevés dans cet onglet (10 maximum), effacés au rechargement ou à sa fermeture.</p>
+        {history.length === 0 ? <p className="empty">Aucun relevé disponible.</p> : <ol>{history.map((reading, i) => <li key={i}><time dateTime={reading.time}>{reading.time}</time><ul>{reading.queues.map(queue => <li key={queue.name}>{queue.name} : {queue.depth}</li>)}</ul></li>)}</ol>}</section>
       <section aria-labelledby="queue-alerts"><div className="heading"><h2 id="queue-alerts">Alertes de profondeur</h2><span>{failures.includes('queue-alerts') ? '—' : data.alerts.length}</span></div>
         {failures.includes('queue-alerts') ? <p className="empty">Alertes indisponibles.</p> : data.alerts.length === 0 ? <p className="empty">Aucun seuil configuré.</p> : <ul>{data.alerts.map(a => <li key={a.queue}><strong>{a.queue}</strong> — Seuil : {a.threshold} — Profondeur : {a.depth === null ? 'inconnue' : a.depth} — {a.state === 'alert' ? 'Seuil atteint' : a.state === 'normal' ? 'Normal' : 'État inconnu'}</li>)}</ul>}</section>
       <section aria-labelledby="workers"><div className="heading"><h2 id="workers">Workers</h2><span>{failures.includes('workers') ? '—' : data.workers.length}</span></div>

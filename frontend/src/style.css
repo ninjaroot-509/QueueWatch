@@ -3,3 +3,4 @@
 .scroll-hint{display:none;color:#4b6078;font-size:13px}.table-wrap:focus-visible{outline:3px solid #df8b36;outline-offset:3px}@media(max-width:760px){.scroll-hint{display:block}}
 
 section[aria-labelledby="queue-alerts"]{overflow-wrap:anywhere}
+section[aria-labelledby="queue-history"]{overflow-wrap:anywhere}

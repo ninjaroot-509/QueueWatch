@@ -6,6 +6,29 @@ import { Dashboard } from './main';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+test('bounds session history and skips failed measurements until recovery', async () => {
+  let depth = 0;
+  let failed = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => url === '/api/queues' && failed
+    ? {ok:false, status:503} : {ok:true, json: async () => url === '/api/queues' ? [{name:'mail', depth}] : []}));
+  render(<Dashboard />);
+  const history = await screen.findByRole('region', {name:'Historique de la session'});
+  expect(await within(history).findByText('mail : 0')).toBeInTheDocument();
+  failed = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await screen.findByText('Files indisponibles.')).toBeInTheDocument();
+  expect(within(history).getAllByText(/mail :/)).toHaveLength(1);
+  failed = false;
+  for (depth = 1; depth <= 11; depth++) {
+    fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+    await within(history).findByText(`mail : ${depth}`);
+  }
+  expect(within(history).getAllByText(/mail :/)).toHaveLength(10);
+  expect(within(history).queryByText('mail : 0')).not.toBeInTheDocument();
+  expect(within(history).queryByText('mail : 1')).not.toBeInTheDocument();
+  expect(within(history).getByText('mail : 11')).toBeInTheDocument();
+});
+
 test('shows threshold alerts and recovery with text labels', async () => {
   let recovered = false;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ok:true, json: async () => url === '/api/queue-alerts' ? [
