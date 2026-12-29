@@ -16,6 +16,39 @@ from queuewatch.redis_source import RedisQueueSource
 
 
 class RedisSourceTest(unittest.TestCase):
+    def test_partial_failure_never_reports_missing_data_as_empty_or_writes(self):
+        class ReadOnlySpy:
+            def __init__(self):
+                self.calls = []
+                self.fail = True
+                self.data = {'empty': (), 'mail': ('synthetic',)}
+
+            def llen(self, key):
+                self.calls.append(('LLEN', key))
+                if key == 'mail' and self.fail:
+                    raise RedisConnectionError('synthetic interruption')
+                return len(self.data[key])
+
+            def __getattr__(self, name):
+                raise AssertionError(f'unexpected broker operation: {name}')
+
+        spy = ReadOnlySpy()
+        before = dict(spy.data)
+        with patch('queuewatch.redis_source.Redis.from_url', return_value=spy):
+            source = RedisQueueSource('redis://localhost', ['empty', 'mail'])
+            with TestClient(create_app(source)) as api:
+                failed = api.get('/queues')
+                self.assertEqual(failed.status_code, 503)
+                self.assertNotIsInstance(failed.json(), list)
+                self.assertEqual(spy.calls, [('LLEN', 'empty'), ('LLEN', 'mail')])
+                spy.fail = False
+                recovered = api.get('/queues')
+                self.assertEqual(recovered.status_code, 200)
+                self.assertEqual(recovered.json(), [{'name': 'empty', 'depth': 0},
+                                                    {'name': 'mail', 'depth': 1}])
+                self.assertEqual(spy.calls, [('LLEN', 'empty'), ('LLEN', 'mail')] * 2)
+        self.assertEqual(spy.data, before)
+
     def test_only_reads_configured_keys_and_failure_is_sanitized(self):
         with patch('queuewatch.redis_source.Redis.from_url') as factory:
             client = factory.return_value
