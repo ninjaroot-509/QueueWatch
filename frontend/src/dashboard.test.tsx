@@ -6,6 +6,28 @@ import { Dashboard } from './main';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+test('filters events by queue and state while preserving repeated events and reset', async () => {
+  const events = [
+    {task_id:'task-a', state:'retry', occurred_at:'2026-01-01T00:00:00Z', queue:'mail', worker:'w'},
+    {task_id:'task-a', state:'retry', occurred_at:'2026-01-01T00:01:00Z', queue:'mail', worker:'w'},
+    {task_id:'task-b', state:'failure', occurred_at:'2026-01-01T00:02:00Z', queue:'billing', worker:'w'},
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ok:true, json: async () => url === '/api/events' ? events : []})));
+  render(<Dashboard />);
+  expect(await screen.findAllByText('task-a')).toHaveLength(2);
+  fireEvent.change(screen.getByRole('searchbox', {name:'File'}), {target:{value:'MAIL'}});
+  fireEvent.change(screen.getByRole('combobox', {name:'État'}), {target:{value:'retry'}});
+  expect(screen.getAllByText('task-a')).toHaveLength(2);
+  expect(screen.queryByText('task-b')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole('combobox', {name:'État'}), {target:{value:'failure'}});
+  expect(screen.getByText('Aucun événement ne correspond aux filtres.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', {name:'Réinitialiser les filtres'}));
+  expect(screen.getAllByText('task-a')).toHaveLength(2);
+  expect(screen.getByText('task-b')).toBeInTheDocument();
+  expect(screen.getByRole('searchbox', {name:'File'})).toHaveValue('');
+  expect(screen.getByRole('combobox', {name:'État'})).toHaveValue('');
+});
+
 test('bounds session history and skips failed measurements until recovery', async () => {
   let depth = 0;
   let failed = false;

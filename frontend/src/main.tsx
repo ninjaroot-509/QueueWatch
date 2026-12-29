@@ -33,6 +33,8 @@ export function Dashboard() {
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
   const [history, setHistory] = useState<QueueReading[]>([]);
+  const [eventQueue, setEventQueue] = useState('');
+  const [eventState, setEventState] = useState('');
   useEffect(() => {
     const abort = new AbortController();
     setLoading(true); setError('');
@@ -73,6 +75,7 @@ export function Dashboard() {
     const value = data?.heartbeats.find(item => item.worker === name)?.availability;
     return value === 'online' ? 'En ligne' : value === 'offline' ? 'Hors ligne' : 'Inconnu';
   };
+  const filteredEvents = data?.events.filter(event => event.queue.toLocaleLowerCase().includes(eventQueue.trim().toLocaleLowerCase()) && (!eventState || event.state === eventState)) ?? [];
   return <main className="shell">
     <header><div className="brand"><span className="mark" aria-hidden="true">Q</span><strong>QueueWatch</strong><span className="scope">Source locale</span></div>
       <button onClick={() => setRevision(n => n + 1)} disabled={loading}>{loading ? 'Actualisation…' : 'Actualiser'}</button></header>
@@ -91,7 +94,7 @@ export function Dashboard() {
       <section aria-labelledby="workers"><div className="heading"><h2 id="workers">Workers</h2><span>{failures.includes('workers') ? '—' : data.workers.length}</span></div>
         {failures.includes('workers') ? <p className="empty">Workers indisponibles.</p> : data.workers.length === 0 ? <p className="empty">Aucun worker dans cet instantané.</p> : <><p className="scroll-hint" id="workers-scroll-hint">Faites défiler horizontalement si nécessaire.</p><p>Disponibilité déduite des données fournies, sans vérification de connexion.</p><div className="table-wrap" role="region" aria-label="Tableau des workers" aria-describedby="workers-scroll-hint" tabIndex={0}><table><thead><tr><th>Nom</th><th>État</th><th>Heartbeat</th><th>Disponibilité déduite</th><th>Files</th></tr></thead><tbody>{data.workers.map(w => <tr key={w.name}><th scope="row">{w.name}</th><td>{w.status}</td><td><span className={`status ${heartbeat(w.name)}`}>{heartbeat(w.name)}</span></td><td>{availability(w.name)}</td><td>{w.queues.join(', ') || '—'}</td></tr>)}</tbody></table></div></>}</section>
       <section className="events" aria-labelledby="events"><div className="heading"><h2 id="events">Échecs et tentatives</h2><span>{failures.includes('events') ? '—' : data.events.length}</span></div>
-        {failures.includes('events') ? <p className="empty">Événements indisponibles.</p> : data.events.length === 0 ? <p className="empty">Aucun événement dans cet instantané.</p> : <><p className="scroll-hint" id="events-scroll-hint">Faites défiler horizontalement si nécessaire.</p><div className="table-wrap" role="region" aria-label="Tableau des événements" aria-describedby="events-scroll-hint" tabIndex={0}><table><thead><tr><th>Tâche</th><th>État</th><th>File</th><th>Worker</th><th>Horodatage</th></tr></thead><tbody>{data.events.map((e, i) => <tr key={`${e.task_id}-${i}`}><th scope="row">{e.task_id}</th><td>{e.state}</td><td>{e.queue}</td><td>{e.worker}</td><td><time dateTime={e.occurred_at}>{e.occurred_at}</time></td></tr>)}</tbody></table></div></>}</section>
+        {failures.includes('events') ? <p className="empty">Événements indisponibles.</p> : data.events.length === 0 ? <p className="empty">Aucun événement dans cet instantané.</p> : <><div className="event-filters"><label>File <input type="search" value={eventQueue} onChange={e => setEventQueue(e.target.value)} /></label><label>État <select value={eventState} onChange={e => setEventState(e.target.value)}><option value="">Tous les états</option><option value="failure">Échec</option><option value="retry">Nouvelle tentative</option></select></label><button onClick={() => { setEventQueue(''); setEventState(''); }}>Réinitialiser les filtres</button></div>{filteredEvents.length === 0 ? <p className="empty">Aucun événement ne correspond aux filtres.</p> : <><p className="scroll-hint" id="events-scroll-hint">Faites défiler horizontalement si nécessaire.</p><div className="table-wrap" role="region" aria-label="Tableau des événements" aria-describedby="events-scroll-hint" tabIndex={0}><table><thead><tr><th>Tâche</th><th>État</th><th>File</th><th>Worker</th><th>Horodatage</th></tr></thead><tbody>{filteredEvents.map((e, i) => <tr key={`${e.task_id}-${i}`}><th scope="row">{e.task_id}</th><td>{e.state}</td><td>{e.queue}</td><td>{e.worker}</td><td><time dateTime={e.occurred_at}>{e.occurred_at}</time></td></tr>)}</tbody></table></div></>}</>}</section>
     </div>}
   </main>;
 }
