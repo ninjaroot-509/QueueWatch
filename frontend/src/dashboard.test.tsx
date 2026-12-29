@@ -18,6 +18,7 @@ test('summarizes filtered events and distinct tasks per queue without inventing 
     ? {ok:false, status:503} : {ok:true, json: async () => url === '/api/events' ? events : []}));
   render(<Dashboard />);
   expect(await screen.findByText(/Échecs : 1 — Tentatives : 2 — Tâches distinctes : 1/)).toBeInTheDocument();
+  expect(screen.getByRole('searchbox', {name:'File'}).compareDocumentPosition(screen.getByText('Synthèse des événements filtrés')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByText(/Échecs : 1 — Tentatives : 0 — Tâches distinctes : 1/)).toBeInTheDocument();
   fireEvent.change(screen.getByRole('combobox', {name:'État'}), {target:{value:'retry'}});
   expect(screen.getByText(/Échecs : 0 — Tentatives : 2 — Tâches distinctes : 1/)).toBeInTheDocument();
