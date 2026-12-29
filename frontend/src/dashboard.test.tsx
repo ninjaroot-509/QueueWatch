@@ -6,6 +6,14 @@ import { Dashboard } from './main';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+test('keeps the queue total exact beyond the safe integer range', async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ok:true, json: async () =>
+    url === '/api/queues' ? [{name:'a', depth:Number.MAX_SAFE_INTEGER}, {name:'b', depth:2}] : []
+  })));
+  render(<Dashboard />);
+  expect(await screen.findByText('9007199254740993')).toBeInTheDocument();
+});
+
 test('shows snapshot data and refreshes on demand', async () => {
   const payloads: Record<string, unknown> = {
     '/api/workers': [{name:'w1', status:'online', queues:['mail']}],

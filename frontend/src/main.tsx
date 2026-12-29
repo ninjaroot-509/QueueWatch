@@ -63,7 +63,7 @@ export function Dashboard() {
     <header><div className="brand"><span className="mark" aria-hidden="true">Q</span><strong>QueueWatch</strong><span className="scope">Source locale</span></div>
       <button onClick={() => setRevision(n => n + 1)} disabled={loading}>{loading ? 'Actualisation…' : 'Actualiser'}</button></header>
     <section className="intro"><div><p className="kicker">Vue de supervision</p><h1>Files et workers</h1><p>Actualisez pour relire la source. Les instantanés JSON sont chargés uniquement au démarrage.</p></div>
-      {data && !failures.includes('queues') && <div className="total"><span>Messages en attente</span><strong>{data.queues.reduce((sum, item) => sum + item.depth, 0)}</strong><small>sur {data.queues.length} file(s)</small></div>}</section>
+      {data && !failures.includes('queues') && <div className="total"><span>Messages en attente</span><strong>{data.queues.reduce((sum, item) => sum + BigInt(item.depth), 0n).toString()}</strong><small>sur {data.queues.length} file(s)</small></div>}</section>
     {loading && !data && <p role="status">Chargement de l’instantané…</p>}
     {error && <div className="error" role="alert"><strong>Certaines données sont indisponibles.</strong><p>{error}. Vérifiez que l’API est démarrée, puis actualisez.</p></div>}
     {data && <div className="content">
