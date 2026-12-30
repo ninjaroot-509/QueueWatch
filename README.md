@@ -118,6 +118,9 @@ prise lors du chargement réussi ; une échéance passée ne signifie pas un éc
 L'historique en mémoire de l'onglet conserve les dix derniers relevés non vides
 de `/queues` ; une erreur ne crée aucun relevé. Il disparaît au rechargement ou
 à la fermeture de l'onglet et ne constitue pas un historique persistant.
+La variation compare deux collectes consécutives réussies, y compris les listes
+vides ; après une erreur, deux nouvelles collectes réussies sont nécessaires.
+Une file nouvelle ou absente n'est pas assimilée à une profondeur zéro.
 
 `npm test` exécute les tests d'interface et `npm run build` génère les fichiers
 dans `frontend/dist`. Pour servir ces fichiers compilés, configurer le serveur

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -40,6 +40,8 @@ export function Dashboard({now = Date.now}: {now?: () => number}) {
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
   const [history, setHistory] = useState<QueueReading[]>([]);
+  const previousQueues = useRef<Queue[] | null>(null);
+  const [comparison, setComparison] = useState<{before: Queue[]; after: Queue[]} | null>(null);
   const [scheduledReference, setScheduledReference] = useState<number | null>(null);
   const [eventQueue, setEventQueue] = useState('');
   const [eventState, setEventState] = useState('');
@@ -70,6 +72,14 @@ export function Dashboard({now = Date.now}: {now?: () => number}) {
       const [workers, queues, heartbeats, events, alerts, scheduled, coverage, waits] = results.map(result => result.body);
       setData({workers, queues, heartbeats, events, alerts, scheduled, coverage, waits} as Data);
       setScheduledReference(results[5].error ? null : now());
+      if (results[1].error) {
+        previousQueues.current = null;
+        setComparison(null);
+      } else {
+        const current = queues as Queue[];
+        setComparison(previousQueues.current === null ? null : {before: previousQueues.current, after: current});
+        previousQueues.current = current;
+      }
       if (!results[1].error && queues.length > 0) {
         const reading: QueueReading = {time: new Date().toISOString(), queues: queues as Queue[]};
         setHistory(previous => [reading, ...previous].slice(0, historyLimit));
@@ -113,6 +123,7 @@ export function Dashboard({now = Date.now}: {now?: () => number}) {
       <section aria-labelledby="wait-times"><div className="heading"><h2 id="wait-times">Temps d’attente</h2></div><p>Moyennes des observations fournies, en secondes ; aucune estimation à partir des tentatives.</p>{failures.includes('wait-times') ? <p className="empty">Temps d’attente indisponibles.</p> : !data.waits[0]?.available ? <p className="empty">Données de temps d’attente absentes.</p> : data.waits[0].summary.length === 0 ? <p className="empty">Aucune observation de temps d’attente.</p> : <ul>{data.waits[0].summary.map(item => <li key={item.queue}><strong>{item.queue}</strong> — Moyenne : {item.mean_wait_seconds} secondes — Observations : {item.count}</li>)}</ul>}</section>
       <section aria-labelledby="queue-history"><div className="heading"><h2 id="queue-history">Historique de la session</h2><span>{history.length}</span></div>
         <p>Derniers relevés dans cet onglet (10 maximum), effacés au rechargement ou à sa fermeture.</p>
+        {comparison === null ? <p>Variation indisponible : deux relevés consécutifs réussis sont nécessaires.</p> : <div aria-labelledby="queue-variation"><h3 id="queue-variation">Variation entre les deux derniers relevés réussis consécutifs</h3>{comparison.before.length === 0 && comparison.after.length === 0 ? <p>Aucune file dans les deux relevés.</p> : <ul>{Array.from(new Set([...comparison.before.map(q => q.name), ...comparison.after.map(q => q.name)])).map(name => { const before = comparison.before.find(q => q.name === name); const after = comparison.after.find(q => q.name === name); const delta = before && after ? BigInt(after.depth) - BigInt(before.depth) : null; return <li key={name}><strong>{name}</strong> — {before === undefined ? 'Nouvelle file' : after === undefined ? 'Absente du dernier relevé' : `Variation : ${delta! > 0n ? '+' : ''}${delta} message(s)`}</li>; })}</ul>}</div>}
         {history.length === 0 ? <p className="empty">Aucun relevé disponible.</p> : <ol>{history.map((reading, i) => <li key={i}><time dateTime={reading.time}>{reading.time}</time><ul>{reading.queues.map(queue => <li key={queue.name}>{queue.name} : {queue.depth}</li>)}</ul></li>)}</ol>}</section>
       <section aria-labelledby="queue-alerts"><div className="heading"><h2 id="queue-alerts">Alertes de profondeur</h2><span>{failures.includes('queue-alerts') ? '—' : data.alerts.length}</span></div>
         {failures.includes('queue-alerts') ? <p className="empty">Alertes indisponibles.</p> : data.alerts.length === 0 ? <p className="empty">Aucun seuil configuré.</p> : <ul>{data.alerts.map(a => <li key={a.queue}><strong>{a.queue}</strong> — Seuil : {a.threshold} — Profondeur : {a.depth === null ? 'inconnue' : a.depth} — {a.state === 'alert' ? 'Seuil atteint' : a.state === 'normal' ? 'Normal' : 'État inconnu'}</li>)}</ul>}</section>
