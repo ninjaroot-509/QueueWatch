@@ -120,7 +120,7 @@ test('distinguishes unconfigured alerts from endpoint failure', async () => {
   fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
   expect(await screen.findByText('Alertes indisponibles.')).toBeInTheDocument();
   expect(screen.getByRole('alert')).toHaveTextContent('queue-alerts : HTTP 503');
-  expect(screen.getByText('mail')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', {name:'Files'})).getByText('mail')).toBeInTheDocument();
 });
 
 test('distinguishes unavailable queues from an empty queue after recovery', async () => {
@@ -279,7 +279,7 @@ test('shows worker coverage states and handles an absent endpoint', async () => 
   missing = true;
   fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
   expect(await within(section).findByText('Diagnostic de couverture indisponible.')).toBeInTheDocument();
-  expect(screen.getByText('other')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', {name:'Files'})).getByText('other')).toBeInTheDocument();
 });
 
 
@@ -391,5 +391,35 @@ test('distinguishes wait measurements, missing, empty and unavailable source', a
   expect(await within(section).findByText('Aucune observation de temps d’attente.')).toBeInTheDocument();
   state = 'error'; fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
   expect(await within(section).findByText('Temps d’attente indisponibles.')).toBeInTheDocument();
-  expect(screen.getByText('other')).toBeInTheDocument();
+  expect(within(screen.getByRole('region', {name:'Files'})).getByText('other')).toBeInTheDocument();
+});
+
+
+test('compares consecutive queue readings without inventing missing or failed values', async () => {
+  let queues: {name:string; depth:number}[] = [{name:'stable', depth:0}, {name:'gone', depth:4}, {name:'large', depth:Number.MAX_SAFE_INTEGER}];
+  let failed = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/queues') return failed ? {ok:false, status:503} : {ok:true, json: async () => queues};
+    if (url === '/api/wait-times') return {ok:true, json: async () => ({available:false, observations:[], summary:[]})};
+    return {ok:true, json: async () => []};
+  }));
+  render(<Dashboard />);
+  const section = await screen.findByRole('region', {name:'Historique de la session'});
+  expect(within(section).getByText(/Variation indisponible/)).toBeInTheDocument();
+  queues = [{name:'stable', depth:0}, {name:'new', depth:0}, {name:'large', depth:0}];
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  const variation = await within(section).findByRole('heading', {name:/Variation entre/});
+  const list = within(variation.parentElement!);
+  expect(list.getByText(/Variation : 0 message/)).toHaveTextContent('stable');
+  expect(list.getByText(/Nouvelle file/)).toHaveTextContent('new');
+  expect(list.getByText(/Absente du dernier relevé/)).toHaveTextContent('gone');
+  expect(list.getByText(/Variation : -9007199254740991/)).toHaveTextContent('large');
+  failed = true; fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await within(section).findByText(/Variation indisponible/)).toBeInTheDocument();
+  failed = false; queues = []; fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  await screen.findByText('Aucune file dans cet instantané.');
+  await waitFor(() => expect(screen.getByRole('button', {name:'Actualiser'})).toBeEnabled());
+  expect(within(section).getByText(/Variation indisponible/)).toBeInTheDocument();
+  queues = [{name:'new', depth:0}]; fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await within(section).findByText(/Nouvelle file/)).toHaveTextContent('new');
 });
