@@ -11,6 +11,18 @@ from queuewatch.monitor import Queue
 
 
 class QueueAlertTest(unittest.TestCase):
+    def test_unsupported_queues_are_not_reported_as_empty(self):
+        class WorkerOnlySource:
+            def queues(self): raise NotImplementedError
+            def workers(self): return ()
+
+        with TestClient(create_app(WorkerOnlySource(), queue_thresholds={'mail': 3})) as api:
+            self.assertEqual(api.get('/workers').json(), [])
+            self.assertEqual(api.get('/queues').status_code, 501)
+            self.assertEqual(api.get('/queue-alerts').json(),
+                             [{'queue': 'mail', 'threshold': 3, 'depth': None, 'state': 'unknown'}])
+            self.assertEqual(api.get('/queue-worker-diagnostics').status_code, 503)
+
     def test_crossing_recovery_missing_and_broker_failure(self):
         class Source:
             depth = 2

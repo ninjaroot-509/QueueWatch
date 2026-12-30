@@ -85,6 +85,9 @@ par les workers. Pour chaque file, `empty` indique une profondeur nulle,
 déclaré en ligne, et `unknown` des données de workers indisponibles ou un statut
 indéterminé pour cette file. Ces états décrivent uniquement les données fournies,
 sans vérifier un worker réel. Une source sans profondeurs disponibles renvoie 503.
+Si une source de workers échoue avec une erreur Redis, `/workers` et
+`/heartbeats` renvoient 503 ; le diagnostic conserve les profondeurs disponibles
+et indique une couverture inconnue pour les files non vides.
 Cette route ne modifie ni les données ni les alertes de profondeur.
 
 `QUEUEWATCH_QUEUE_THRESHOLDS='{"mail": 10, "default": 25}'` configure des
@@ -93,6 +96,8 @@ retourne uniquement les files configurées : `alert` lorsque la profondeur est
 supérieure ou égale au seuil, `normal` en dessous, et `unknown` sans mesure ou
 si la lecture Redis échoue. La profondeur est alors `null`. Sans seuil, la liste
 est vide. Chaque requête réévalue l'état ; il n'y a ni historique ni notification.
+Une source sans profondeur de files renvoie 501 sur `/queues` et des alertes
+`unknown` pour les seuils configurés.
 Une clé Redis absente reste indiscernable d'une liste vide avec `LLEN`.
 
 ## Interface locale

@@ -1,6 +1,7 @@
 import unittest
 
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError as RedisConnectionError
 
 from queuewatch.app import create_app
 from queuewatch.monitor import LocalSnapshot, Queue, Worker
@@ -39,3 +40,26 @@ class DiagnosticsTest(unittest.TestCase):
     def test_empty_worker_snapshot_is_confirmed_unserved(self):
         with TestClient(create_app(LocalSnapshot(queue_data=(Queue("q", 1),)))) as client:
             self.assertEqual(client.get("/queue-worker-diagnostics").json()[0]["state"], "unserved")
+
+    def test_worker_failure_and_recovery_preserve_queue_diagnostics(self):
+        class Source:
+            failed = True
+            def queues(self): return (Queue("waiting", 2), Queue("empty", 0))
+            def workers(self):
+                if self.failed:
+                    raise RedisConnectionError("private connection details")
+                return (Worker("worker", "online", ("waiting",)),)
+
+        source = Source()
+        with TestClient(create_app(source)) as client:
+            for path in ("/workers", "/heartbeats"):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 503)
+                self.assertEqual(response.json(), {"detail": "Worker source unavailable"})
+            self.assertEqual([(item["depth"], item["state"]) for item in
+                              client.get("/queue-worker-diagnostics").json()],
+                             [(2, "unknown"), (0, "empty")])
+            source.failed = False
+            self.assertEqual(client.get("/workers").status_code, 200)
+            self.assertEqual(client.get("/heartbeats").status_code, 200)
+            self.assertEqual(client.get("/queue-worker-diagnostics").json()[0]["state"], "served")
