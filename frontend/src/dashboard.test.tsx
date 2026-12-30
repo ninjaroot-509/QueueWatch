@@ -376,7 +376,7 @@ test('distinguishes wait measurements, missing, empty and unavailable source', a
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/wait-times') {
       if (state === 'error') return {ok:false, status:501};
-      const summary = state === 'values' ? [{queue:'mail', count:2, mean_wait_seconds:0}, {queue:'jobs', count:1, mean_wait_seconds:2.5}] : [];
+      const summary = state === 'values' ? [{queue:'mail', count:2, mean_wait_seconds:0, max_wait_seconds:0}, {queue:'jobs', count:1, mean_wait_seconds:2.5, max_wait_seconds:2.5}, {queue:'legacy', count:1, mean_wait_seconds:1}] : [];
       return {ok:true, json: async () => ({available:state !== 'missing', observations:[], summary})};
     }
     return {ok:true, json: async () => url === '/api/queues' ? [{name:'other', depth:1}] : []};
@@ -385,6 +385,8 @@ test('distinguishes wait measurements, missing, empty and unavailable source', a
   const section = await screen.findByRole('region', {name:'Temps d’attente'});
   expect(within(section).getByText(/Moyenne : 0 secondes — Observations : 2/)).toHaveTextContent('mail');
   expect(within(section).getByText(/Moyenne : 2.5 secondes — Observations : 1/)).toHaveTextContent('jobs');
+  expect(within(section).getByText(/Moyenne : 0 secondes — Observations : 2/)).toHaveTextContent('Maximum : 0 secondes');
+  expect(within(section).getByText('legacy').closest('li')).toHaveTextContent('Maximum : indisponible');
   state = 'missing'; fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
   expect(await within(section).findByText('Données de temps d’attente absentes.')).toBeInTheDocument();
   state = 'empty'; fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));

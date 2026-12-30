@@ -104,7 +104,8 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
                          "started_at": item.started_at, "wait_seconds": seconds})
             grouped.setdefault(item.queue, []).append(seconds)
         return {"available": True, "observations": rows,
-                "summary": [{"queue": queue, "count": len(values), "mean_wait_seconds": sum(values) / len(values)}
+                "summary": [{"queue": queue, "count": len(values), "mean_wait_seconds": sum(values) / len(values),
+                             "max_wait_seconds": max(values)}
                             for queue, values in grouped.items()]}
 
     @app.get("/events")
