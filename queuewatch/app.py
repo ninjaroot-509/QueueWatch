@@ -58,6 +58,8 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
     def queues():
         try:
             return monitor.queues()
+        except NotImplementedError:
+            raise HTTPException(status_code=501, detail="Monitoring source does not provide queues") from None
         except RedisError:
             raise HTTPException(status_code=503, detail="Queue source unavailable") from None
 
@@ -67,7 +69,7 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
             return []
         try:
             depths = {queue.name: queue.depth for queue in monitor.queues()}
-        except RedisError:
+        except (RedisError, NotImplementedError):
             depths = {}
         return [{"queue": name, "threshold": limit, "depth": depths.get(name),
                  "state": "unknown" if name not in depths else

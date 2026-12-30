@@ -93,6 +93,8 @@ retourne uniquement les files configurées : `alert` lorsque la profondeur est
 supérieure ou égale au seuil, `normal` en dessous, et `unknown` sans mesure ou
 si la lecture Redis échoue. La profondeur est alors `null`. Sans seuil, la liste
 est vide. Chaque requête réévalue l'état ; il n'y a ni historique ni notification.
+Une source sans profondeur de files renvoie 501 sur `/queues` et des alertes
+`unknown` pour les seuils configurés.
 Une clé Redis absente reste indiscernable d'une liste vide avec `LLEN`.
 
 ## Interface locale
