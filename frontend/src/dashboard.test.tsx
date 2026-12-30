@@ -184,6 +184,7 @@ test('shows snapshot data and refreshes on demand', async () => {
     '/api/events': [{task_id:'task-1', state:'retry', occurred_at:'2026-01-01T00:00:00Z', queue:'mail', worker:'w1'}],
     '/api/queue-alerts': [],
     '/api/scheduled': [],
+    '/api/queue-worker-diagnostics': [],
   };
   const fetcher = vi.fn(async (url: string) => ({ok:true, json: async () => payloads[url]}));
   vi.stubGlobal('fetch', fetcher);
@@ -194,7 +195,7 @@ test('shows snapshot data and refreshes on demand', async () => {
   expect(screen.getByRole('region', {name:'Tableau des événements'})).toHaveAttribute('tabindex', '0');
   expect(screen.getAllByText('3')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(12));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(14));
 });
 
 test('reports API errors and allows retry', async () => {
@@ -250,4 +251,31 @@ test('a stalled endpoint times out and other data remains available', async () =
   } finally {
     vi.useRealTimers();
   }
+});
+
+
+test('shows worker coverage states and handles an absent endpoint', async () => {
+  let missing = false;
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/queue-worker-diagnostics') {
+      if (missing) return {ok:false, status:404};
+      return {ok:true, json: async () => [
+        {queue:'waiting', depth:3, state:'unserved'},
+        {queue:'uncertain', depth:2, state:'unknown'},
+        {queue:'ready', depth:1, state:'served'},
+        {queue:'empty', depth:0, state:'empty'},
+      ]};
+    }
+    return {ok:true, json: async () => url === '/api/queues' ? [{name:'other', depth:1}] : []};
+  }));
+  render(<Dashboard />);
+  const section = await screen.findByRole('region', {name:'Couverture des files'});
+  expect(within(section).getByText(/Aucun worker déclaré en ligne/)).toHaveTextContent('waiting');
+  expect(within(section).getByText(/Couverture inconnue/)).toHaveTextContent('uncertain');
+  expect(within(section).getByText(/Worker déclaré en ligne/)).toHaveTextContent('ready');
+  expect(within(section).getByText(/File vide/)).toHaveTextContent('empty');
+  missing = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await within(section).findByText('Diagnostic de couverture indisponible.')).toBeInTheDocument();
+  expect(screen.getByText('other')).toBeInTheDocument();
 });
