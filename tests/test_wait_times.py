@@ -24,13 +24,13 @@ class WaitTimesTest(unittest.TestCase):
         waits = [
             {'task_id':'a', 'queue':'q', 'enqueued_at':'2026-01-01T12:00:00+01:00', 'started_at':'2026-01-01T11:00:00Z'},
             {'task_id':'b', 'queue':'q', 'enqueued_at':'2026-01-01T11:00:00Z', 'started_at':'2026-01-01T11:00:10Z'},
-            {'task_id':'c', 'queue':'other', 'enqueued_at':'2026-01-01T11:00:00Z', 'started_at':'2026-01-01T11:00:02Z'},
+            {'task_id':'c', 'queue':'other', 'enqueued_at':'2026-01-01T11:00:00Z', 'started_at':'2026-01-01T11:00:02.5Z'},
         ]
         with TestClient(create_app(self.snapshot({'workers': [], 'queues': [], 'waits': waits}))) as client:
             result = client.get('/wait-times').json()
             self.assertTrue(result['available'])
-            self.assertEqual([x['wait_seconds'] for x in result['observations']], [0, 10, 2])
-            self.assertEqual(result['summary'], [{'queue':'q', 'count':2, 'mean_wait_seconds':5}, {'queue':'other', 'count':1, 'mean_wait_seconds':2}])
+            self.assertEqual([x['wait_seconds'] for x in result['observations']], [0, 10, 2.5])
+            self.assertEqual(result['summary'], [{'queue':'q', 'count':2, 'mean_wait_seconds':5, 'max_wait_seconds':10}, {'queue':'other', 'count':1, 'mean_wait_seconds':2.5, 'max_wait_seconds':2.5}])
             self.assertEqual(client.post('/wait-times').status_code, 405)
         with TestClient(create_app(self.snapshot({'workers': [], 'queues': [], 'waits': []}))) as client:
             self.assertTrue(client.get('/wait-times').json()['available'])

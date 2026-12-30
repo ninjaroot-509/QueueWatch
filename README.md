@@ -160,10 +160,10 @@ absente que pour une liste vide : cette source ne distingue pas ces deux cas.
 Un instantané peut inclure `waits`, liste facultative d'observations avec
 `task_id`, `queue`, `enqueued_at` et `started_at` (horodatages avec fuseau).
 Le début ne peut précéder la mise en file. `GET /wait-times` renvoie les
-observations et leur attente en secondes, ainsi que le nombre et la moyenne
+observations et leur attente en secondes, ainsi que le nombre, la moyenne et le maximum observé
 par file. `available: false` indique un champ absent ; une liste explicitement
 vide est disponible sans mesure, et zéro seconde est une mesure valide. Une
 source ne prenant pas en charge ces observations renvoie 501. Aucun événement
 retry n'est utilisé pour estimer ces temps ; aucune connexion broker n'est faite.
-Le tableau affiche les moyennes et effectifs, ou précise si les données sont
+Le tableau affiche les moyennes, maximums et effectifs, ou précise si les données sont
 absentes, vides ou indisponibles.
