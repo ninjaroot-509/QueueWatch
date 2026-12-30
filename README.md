@@ -103,6 +103,9 @@ Lancer l'API sur `127.0.0.1:8000` comme indiqué ci-dessus, puis exécuter
 relit l'API ; il ne recharge pas le fichier JSON, lu uniquement au démarrage.
 L'interface lit les routes `/workers`, `/queues`, `/heartbeats`, `/events`,
 `/queue-alerts`, `/scheduled` et `/queue-worker-diagnostics` ; elle affiche les seuils et leur état sous forme de texte.
+La couverture signalée comme desservie avertit si un worker déclaré en ligne
+a un heartbeat périmé, futur ou inconnu, ou si les données nécessaires manquent.
+Ce signalement ne change pas le diagnostic de l'API et ne prouve pas la connexion.
 Une erreur est affichée sans masquer les autres données disponibles.
 Les événements peuvent être filtrés localement par nom de file et par état ;
 la réinitialisation affiche de nouveau tous les événements chargés.
