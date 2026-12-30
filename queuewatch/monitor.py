@@ -1,7 +1,7 @@
 """Read-only snapshots supplied by a local monitoring source."""
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Literal, Protocol
 
 
@@ -73,7 +73,7 @@ class WaitObservation:
     def __post_init__(self):
         if self.enqueued_at.utcoffset() is None or self.started_at.utcoffset() is None:
             raise ValueError("timestamps must include a timezone")
-        if self.started_at < self.enqueued_at:
+        if self.started_at.astimezone(timezone.utc) < self.enqueued_at.astimezone(timezone.utc):
             raise ValueError("started_at must not precede enqueued_at")
 
 

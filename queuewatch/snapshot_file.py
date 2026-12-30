@@ -1,6 +1,7 @@
 """Load a validated snapshot without modifying the source file."""
 
 from pathlib import Path
+from datetime import timezone
 from typing import Annotated, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, model_validator
@@ -48,7 +49,7 @@ class WaitRecord(BaseModel):
 
     @model_validator(mode="after")
     def chronological(self):
-        if self.started_at < self.enqueued_at:
+        if self.started_at.astimezone(timezone.utc) < self.enqueued_at.astimezone(timezone.utc):
             raise ValueError("started_at must not precede enqueued_at")
         return self
 
