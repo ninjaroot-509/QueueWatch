@@ -79,6 +79,14 @@ ne prouvent pas l'état d'un ordonnanceur réel.
 
 ## Alertes de profondeur
 
+`GET /queue-worker-diagnostics` compare les profondeurs aux files déclarées
+par les workers. Pour chaque file, `empty` indique une profondeur nulle,
+`served` un worker déclaré en ligne, `unserved` une file non vide sans worker
+déclaré en ligne, et `unknown` des données de workers indisponibles ou un statut
+indéterminé pour cette file. Ces états décrivent uniquement les données fournies,
+sans vérifier un worker réel. Une source sans profondeurs disponibles renvoie 503.
+Cette route ne modifie ni les données ni les alertes de profondeur.
+
 `QUEUEWATCH_QUEUE_THRESHOLDS='{"mail": 10, "default": 25}'` configure des
 seuils facultatifs par nom de file (entiers positifs ou nuls). `GET /queue-alerts`
 retourne uniquement les files configurées : `alert` lorsque la profondeur est

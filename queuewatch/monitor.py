@@ -23,6 +23,25 @@ class Queue:
     depth: int
 
 
+def queue_worker_diagnostics(queues: tuple[Queue, ...], workers: tuple[Worker, ...] | None):
+    """Compare declared worker status with queue depths, without contacting a broker."""
+    online, uncertain = set(), set()
+    for worker in workers or ():
+        status = worker.status.lower()
+        if status == "online":
+            online.update(worker.queues)
+        elif status != "offline":
+            uncertain.update(worker.queues)
+    return [
+        {"queue": queue.name, "depth": queue.depth,
+         "state": "empty" if queue.depth == 0 else
+                  "unknown" if workers is None else
+                  "served" if queue.name in online else
+                  "unknown" if queue.name in uncertain else "unserved"}
+        for queue in queues
+    ]
+
+
 @dataclass(frozen=True)
 class TaskEvent:
     task_id: str
