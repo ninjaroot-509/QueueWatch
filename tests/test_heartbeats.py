@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
@@ -13,6 +14,15 @@ from queuewatch.snapshot_file import load_snapshot
 
 
 class HeartbeatTest(unittest.TestCase):
+    def test_heartbeat_uses_elapsed_time_across_fall_back(self):
+        zone = ZoneInfo('America/New_York')
+        heartbeat = datetime(2026, 11, 1, 1, 50, tzinfo=zone, fold=0)
+        now = datetime(2026, 11, 1, 1, 10, tzinfo=zone, fold=1)
+        source = LocalSnapshot(worker_data=(Worker('w', 'online', (), heartbeat),))
+        with TestClient(create_app(source, clock=lambda: now)) as client:
+            item = client.get('/heartbeats', params={'stale_after_seconds': 600}).json()[0]
+            self.assertEqual((item['state'], item['availability']), ('stale', 'offline'))
+
     def test_offline_and_reconnection_with_controlled_clock(self):
         now = datetime(2026, 1, 1, tzinfo=timezone.utc)
         class ChangingSource:

@@ -37,13 +37,15 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
     @app.get("/heartbeats")
     def heartbeats(stale_after_seconds: int = Query(default=60, gt=0)):
         now = clock() if clock is not None else datetime.now(timezone.utc)
+        if now.utcoffset() is None:
+            raise ValueError("clock must return a timezone-aware datetime")
         result = []
         for worker in read_workers():
             heartbeat = worker.last_heartbeat
             if heartbeat is None:
                 state = "unknown"
             else:
-                age = (now - heartbeat).total_seconds()
+                age = (now.astimezone(timezone.utc) - heartbeat.astimezone(timezone.utc)).total_seconds()
                 state = "future" if age < 0 else "stale" if age > stale_after_seconds else "fresh"
             # Availability is an inference from the supplied snapshot, not a live probe.
             if worker.status.lower() == "offline" or state == "stale":
@@ -103,7 +105,7 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
             return {"available": False, "observations": [], "summary": []}
         rows, grouped = [], {}
         for item in observations:
-            seconds = (item.started_at - item.enqueued_at).total_seconds()
+            seconds = (item.started_at.astimezone(timezone.utc) - item.enqueued_at.astimezone(timezone.utc)).total_seconds()
             rows.append({"task_id": item.task_id, "queue": item.queue, "enqueued_at": item.enqueued_at,
                          "started_at": item.started_at, "wait_seconds": seconds})
             grouped.setdefault(item.queue, []).append(seconds)

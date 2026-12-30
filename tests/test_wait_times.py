@@ -2,13 +2,31 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from datetime import datetime
+from zoneinfo import ZoneInfo
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from queuewatch.app import create_app
 from queuewatch.snapshot_file import load_snapshot
+from queuewatch.monitor import LocalSnapshot, WaitObservation
 
 
 class WaitTimesTest(unittest.TestCase):
+    def test_waits_use_instants_across_daylight_saving_transitions(self):
+        zone = ZoneInfo('America/New_York')
+        before = datetime(2026, 11, 1, 1, 50, tzinfo=zone, fold=0)
+        after = datetime(2026, 11, 1, 1, 10, tzinfo=zone, fold=1)
+        spring_before = datetime(2026, 3, 8, 1, 50, tzinfo=zone)
+        spring_after = datetime(2026, 3, 8, 3, 10, tzinfo=zone)
+        waits = (WaitObservation('a', 'q', before, after),
+                 WaitObservation('b', 'q', spring_before, spring_after))
+        with self.assertRaises(ValueError):
+            WaitObservation('reversed', 'q', after, before)
+        with TestClient(create_app(LocalSnapshot(wait_data=waits))) as client:
+            result = client.get('/wait-times').json()
+            self.assertEqual([item['wait_seconds'] for item in result['observations']], [1200, 1200])
+            self.assertEqual(result['summary'][0]['max_wait_seconds'], 1200)
+
     def snapshot(self, data):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'snapshot.json'
