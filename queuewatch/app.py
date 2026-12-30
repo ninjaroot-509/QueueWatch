@@ -31,6 +31,8 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
             return monitor.workers()
         except NotImplementedError:
             raise HTTPException(status_code=501, detail="Monitoring source does not provide workers") from None
+        except RedisError:
+            raise HTTPException(status_code=503, detail="Worker source unavailable") from None
 
     @app.get("/heartbeats")
     def heartbeats(stale_after_seconds: int = Query(default=60, gt=0)):
@@ -84,7 +86,7 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
             raise HTTPException(status_code=503, detail="Queue source unavailable") from None
         try:
             worker_data = monitor.workers()
-        except NotImplementedError:
+        except (NotImplementedError, RedisError):
             worker_data = None
         return queue_worker_diagnostics(queue_data, worker_data)
 
