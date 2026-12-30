@@ -157,3 +157,5 @@ par file. `available: false` indique un champ absent ; une liste explicitement
 vide est disponible sans mesure, et zéro seconde est une mesure valide. Une
 source ne prenant pas en charge ces observations renvoie 501. Aucun événement
 retry n'est utilisé pour estimer ces temps ; aucune connexion broker n'est faite.
+Le tableau affiche les moyennes et effectifs, ou précise si les données sont
+absentes, vides ou indisponibles.

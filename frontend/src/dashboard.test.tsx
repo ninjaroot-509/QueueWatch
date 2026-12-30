@@ -127,6 +127,7 @@ test('distinguishes unavailable queues from an empty queue after recovery', asyn
   let available = false;
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
     if (url === '/api/queues' && !available) return {ok:false, status:503};
+    if (url === '/api/wait-times') return {ok:true, json: async () => ({available:false, observations:[], summary:[]})};
     return {ok:true, json: async () => url === '/api/queues' ? [{name:'mail', depth:0}] : []};
   }));
   render(<Dashboard />);
@@ -185,6 +186,7 @@ test('shows snapshot data and refreshes on demand', async () => {
     '/api/queue-alerts': [],
     '/api/scheduled': [],
     '/api/queue-worker-diagnostics': [],
+    '/api/wait-times': {available:false, observations:[], summary:[]},
   };
   const fetcher = vi.fn(async (url: string) => ({ok:true, json: async () => payloads[url]}));
   vi.stubGlobal('fetch', fetcher);
@@ -195,7 +197,7 @@ test('shows snapshot data and refreshes on demand', async () => {
   expect(screen.getByRole('region', {name:'Tableau des événements'})).toHaveAttribute('tabindex', '0');
   expect(screen.getAllByText('3')).toHaveLength(2);
   fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(14));
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(16));
 });
 
 test('reports API errors and allows retry', async () => {
@@ -367,4 +369,27 @@ test('warns about uncertain heartbeat freshness without changing declared covera
   fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
   await waitFor(() => expect(row('good')).toHaveTextContent('Fraîcheur des heartbeats incertaine'));
   expect(row('good')).toHaveTextContent('Worker déclaré en ligne');
+});
+
+test('distinguishes wait measurements, missing, empty and unavailable source', async () => {
+  let state = 'values';
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/wait-times') {
+      if (state === 'error') return {ok:false, status:501};
+      const summary = state === 'values' ? [{queue:'mail', count:2, mean_wait_seconds:0}, {queue:'jobs', count:1, mean_wait_seconds:2.5}] : [];
+      return {ok:true, json: async () => ({available:state !== 'missing', observations:[], summary})};
+    }
+    return {ok:true, json: async () => url === '/api/queues' ? [{name:'other', depth:1}] : []};
+  }));
+  render(<Dashboard />);
+  const section = await screen.findByRole('region', {name:'Temps d’attente'});
+  expect(within(section).getByText(/Moyenne : 0 secondes — Observations : 2/)).toHaveTextContent('mail');
+  expect(within(section).getByText(/Moyenne : 2.5 secondes — Observations : 1/)).toHaveTextContent('jobs');
+  state = 'missing'; fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await within(section).findByText('Données de temps d’attente absentes.')).toBeInTheDocument();
+  state = 'empty'; fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await within(section).findByText('Aucune observation de temps d’attente.')).toBeInTheDocument();
+  state = 'error'; fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await within(section).findByText('Temps d’attente indisponibles.')).toBeInTheDocument();
+  expect(screen.getByText('other')).toBeInTheDocument();
 });
