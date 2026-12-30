@@ -9,9 +9,10 @@ const historyLimit = 10;
 type Heartbeat = {worker: string; state: string; last_heartbeat: string | null; availability?: 'online' | 'offline' | 'unknown'};
 type Event = {task_id: string; state: string; occurred_at: string; queue: string; worker: string};
 type QueueAlert = {queue: string; threshold: number; depth: number | null; state: 'alert' | 'normal' | 'unknown'};
+type Coverage = {queue: string; depth: number; state: 'empty' | 'served' | 'unserved' | 'unknown'};
 type Scheduled = {task_id: string; name: string; queue: string; eta: string};
-type Data = {workers: Worker[]; queues: Queue[]; heartbeats: Heartbeat[]; events: Event[]; alerts: QueueAlert[]; scheduled: Scheduled[]};
-const paths = ['workers', 'queues', 'heartbeats', 'events', 'queue-alerts', 'scheduled'] as const;
+type Data = {workers: Worker[]; queues: Queue[]; heartbeats: Heartbeat[]; events: Event[]; alerts: QueueAlert[]; scheduled: Scheduled[]; coverage: Coverage[]};
+const paths = ['workers', 'queues', 'heartbeats', 'events', 'queue-alerts', 'scheduled', 'queue-worker-diagnostics'] as const;
 const requestTimeoutMs = 10_000;
 type Path = typeof paths[number];
 
@@ -24,6 +25,7 @@ function validRecord(path: Path, value: unknown): boolean {
     case 'heartbeats': return typeof record.worker === 'string' && typeof record.state === 'string' && (record.last_heartbeat === null || typeof record.last_heartbeat === 'string') && (record.availability === undefined || record.availability === 'online' || record.availability === 'offline' || record.availability === 'unknown');
     case 'events': return ['task_id', 'state', 'occurred_at', 'queue', 'worker'].every(key => typeof record[key] === 'string');
     case 'queue-alerts': return typeof record.queue === 'string' && Number.isSafeInteger(record.threshold) && (record.threshold as number) >= 0 && (record.state === 'unknown' ? record.depth === null : (record.state === 'normal' || record.state === 'alert') && Number.isSafeInteger(record.depth) && (record.depth as number) >= 0);
+    case 'queue-worker-diagnostics': return typeof record.queue === 'string' && Number.isSafeInteger(record.depth) && (record.depth as number) >= 0 && ['empty', 'served', 'unserved', 'unknown'].includes(record.state as string);
     case 'scheduled': return ['task_id', 'name', 'queue', 'eta'].every(key => typeof record[key] === 'string' && (record[key] as string).length > 0) && /(?:Z|[+-]\d{2}:\d{2})$/.test(record.eta as string) && !Number.isNaN(Date.parse(record.eta as string));
   }
 }
@@ -60,8 +62,8 @@ export function Dashboard() {
       }
     })).then(results => {
       if (abort.signal.aborted) return;
-      const [workers, queues, heartbeats, events, alerts, scheduled] = results.map(result => result.body);
-      setData({workers, queues, heartbeats, events, alerts, scheduled} as Data);
+      const [workers, queues, heartbeats, events, alerts, scheduled, coverage] = results.map(result => result.body);
+      setData({workers, queues, heartbeats, events, alerts, scheduled, coverage} as Data);
       if (!results[1].error && queues.length > 0) {
         const reading: QueueReading = {time: new Date().toISOString(), queues: queues as Queue[]};
         setHistory(previous => [reading, ...previous].slice(0, historyLimit));
@@ -102,6 +104,9 @@ export function Dashboard() {
         {history.length === 0 ? <p className="empty">Aucun relevé disponible.</p> : <ol>{history.map((reading, i) => <li key={i}><time dateTime={reading.time}>{reading.time}</time><ul>{reading.queues.map(queue => <li key={queue.name}>{queue.name} : {queue.depth}</li>)}</ul></li>)}</ol>}</section>
       <section aria-labelledby="queue-alerts"><div className="heading"><h2 id="queue-alerts">Alertes de profondeur</h2><span>{failures.includes('queue-alerts') ? '—' : data.alerts.length}</span></div>
         {failures.includes('queue-alerts') ? <p className="empty">Alertes indisponibles.</p> : data.alerts.length === 0 ? <p className="empty">Aucun seuil configuré.</p> : <ul>{data.alerts.map(a => <li key={a.queue}><strong>{a.queue}</strong> — Seuil : {a.threshold} — Profondeur : {a.depth === null ? 'inconnue' : a.depth} — {a.state === 'alert' ? 'Seuil atteint' : a.state === 'normal' ? 'Normal' : 'État inconnu'}</li>)}</ul>}</section>
+      <section aria-labelledby="coverage"><div className="heading"><h2 id="coverage">Couverture des files</h2><span>{failures.includes('queue-worker-diagnostics') ? '—' : data.coverage.length}</span></div>
+        <p>Selon les statuts déclarés par la source, sans vérification de connexion.</p>
+        {failures.includes('queue-worker-diagnostics') ? <p className="empty">Diagnostic de couverture indisponible.</p> : data.coverage.length === 0 ? <p className="empty">Aucune file à examiner.</p> : <ul>{data.coverage.map(item => <li key={item.queue}><strong>{item.queue}</strong> — Profondeur : {item.depth} — {item.state === 'empty' ? 'File vide' : item.state === 'served' ? 'Worker déclaré en ligne' : item.state === 'unserved' ? 'Aucun worker déclaré en ligne' : 'Couverture inconnue'}</li>)}</ul>}</section>
       <section aria-labelledby="scheduled"><div className="heading"><h2 id="scheduled">Tâches prévues</h2><span>{failures.includes('scheduled') ? '—' : data.scheduled.length}</span></div><p>Observations fournies par la source ; aucune tâche n'est programmée ici.</p>{failures.includes('scheduled') ? <p className="empty">Tâches prévues indisponibles.</p> : data.scheduled.length === 0 ? <p className="empty">Aucune tâche prévue dans cet instantané.</p> : <ul>{data.scheduled.map((s, i) => <li key={`${s.task_id}-${i}`}><strong>{s.queue}</strong> — {s.name} ({s.task_id}) — <time dateTime={s.eta}>{s.eta}</time></li>)}</ul>}</section>
       <section aria-labelledby="workers"><div className="heading"><h2 id="workers">Workers</h2><span>{failures.includes('workers') ? '—' : data.workers.length}</span></div>
         {failures.includes('workers') ? <p className="empty">Workers indisponibles.</p> : data.workers.length === 0 ? <p className="empty">Aucun worker dans cet instantané.</p> : <><p className="scroll-hint" id="workers-scroll-hint">Faites défiler horizontalement si nécessaire.</p><p>Disponibilité déduite des données fournies, sans vérification de connexion.</p><div className="table-wrap" role="region" aria-label="Tableau des workers" aria-describedby="workers-scroll-hint" tabIndex={0}><table><thead><tr><th>Nom</th><th>État</th><th>Heartbeat</th><th>Disponibilité déduite</th><th>Files</th></tr></thead><tbody>{data.workers.map(w => <tr key={w.name}><th scope="row">{w.name}</th><td>{w.status}</td><td><span className={`status ${heartbeat(w.name)}`}>{heartbeat(w.name)}</span></td><td>{availability(w.name)}</td><td>{w.queues.join(', ') || '—'}</td></tr>)}</tbody></table></div></>}</section>
