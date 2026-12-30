@@ -39,3 +39,12 @@ class ScheduledTest(unittest.TestCase):
             def queues(self): return ()
         with TestClient(create_app(Source())) as api:
             self.assertEqual(api.get('/scheduled').status_code, 501)
+
+    def test_source_can_explicitly_report_unsupported_scheduled_tasks(self):
+        class Source:
+            def scheduled(self): raise NotImplementedError
+
+        with TestClient(create_app(Source())) as api:
+            response = api.get('/scheduled')
+            self.assertEqual(response.status_code, 501)
+            self.assertEqual(response.json()['detail'], 'Monitoring source does not provide scheduled tasks')

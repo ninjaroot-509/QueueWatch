@@ -58,3 +58,12 @@ class TaskEventsTest(unittest.TestCase):
         with TestClient(create_app(Source())) as client:
             self.assertEqual(client.get("/workers").json(), [])
             self.assertEqual(client.get("/events").status_code, 501)
+
+    def test_source_can_explicitly_report_unsupported_events(self):
+        class Source:
+            def events(self): raise NotImplementedError
+
+        with TestClient(create_app(Source())) as client:
+            response = client.get("/events")
+            self.assertEqual(response.status_code, 501)
+            self.assertEqual(response.json()["detail"], "Monitoring source does not provide events")
