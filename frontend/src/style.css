@@ -12,3 +12,6 @@ section[aria-labelledby="scheduled"]{overflow-wrap:anywhere}
 section[aria-labelledby="coverage"]{overflow-wrap:anywhere}
 
 section[aria-labelledby="wait-times"]{overflow-wrap:anywhere}
+
+/* Keep exact totals readable within narrow viewports. */
+.total{min-width:0}.total strong{overflow-wrap:anywhere}
