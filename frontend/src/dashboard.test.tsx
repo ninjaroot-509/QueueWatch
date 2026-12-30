@@ -331,3 +331,40 @@ test('counts repeated retry tasks per queue using only filtered events', async (
   fireEvent.change(screen.getByRole('combobox', {name:'État'}), {target:{value:'failure'}});
   expect(stats.getByText(/Tentatives : 0 — Tâches distinctes : 1 — Tâches avec plusieurs tentatives : 0/)).toBeInTheDocument();
 });
+
+
+test('warns about uncertain heartbeat freshness without changing declared coverage', async () => {
+  let heartbeatFailure = false;
+  const workers = [
+    {name:'stale', status:'online', queues:['old', 'mixed']},
+    {name:'fresh', status:'online', queues:['good', 'mixed']},
+    {name:'future', status:'online', queues:['future']},
+    {name:'missing', status:'online', queues:['missing']},
+    {name:'unknown', status:'online', queues:['unknown']},
+    {name:'offline', status:'offline', queues:['good']},
+  ];
+  const heartbeats = [
+    {worker:'stale', state:'stale', last_heartbeat:'2026-01-01T00:00:00Z'},
+    {worker:'fresh', state:'fresh', last_heartbeat:'2026-01-01T00:00:00Z'},
+    {worker:'future', state:'future', last_heartbeat:'2026-01-01T00:00:00Z'},
+    {worker:'unknown', state:'unknown', last_heartbeat:null},
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/heartbeats' && heartbeatFailure) return {ok:false, status:503};
+    const payload = url === '/api/workers' ? workers : url === '/api/heartbeats' ? heartbeats :
+      url === '/api/queue-worker-diagnostics' ? ['old','good','mixed','future','missing','unknown'].map(queue => ({queue, depth:1, state:'served'})) : [];
+    return {ok:true, json: async () => payload};
+  }));
+  render(<Dashboard />);
+  const section = await screen.findByRole('region', {name:'Couverture des files'});
+  const row = (name: string) => within(section).getByText(name).closest('li')!;
+  for (const name of ['old','mixed','future','missing','unknown']) {
+    expect(row(name)).toHaveTextContent('Worker déclaré en ligne');
+    expect(row(name)).toHaveTextContent('Fraîcheur des heartbeats incertaine');
+  }
+  expect(row('good')).not.toHaveTextContent('Fraîcheur des heartbeats incertaine');
+  heartbeatFailure = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  await waitFor(() => expect(row('good')).toHaveTextContent('Fraîcheur des heartbeats incertaine'));
+  expect(row('good')).toHaveTextContent('Worker déclaré en ligne');
+});
