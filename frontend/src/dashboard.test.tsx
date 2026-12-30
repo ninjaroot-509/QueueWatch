@@ -306,3 +306,28 @@ test('compares scheduled ETA instants against the visible reference and clears i
   expect(await within(section).findByText('Tâches prévues indisponibles.')).toBeInTheDocument();
   expect(within(section).queryByText(/Référence de comparaison/)).not.toBeInTheDocument();
 });
+
+
+test('counts repeated retry tasks per queue using only filtered events', async () => {
+  const events = [
+    {task_id:'same', state:'retry', occurred_at:'2026-01-01T00:00:00Z', queue:'a', worker:'w'},
+    {task_id:'same', state:'retry', occurred_at:'2026-01-01T00:01:00Z', queue:'a', worker:'w'},
+    {task_id:'same', state:'retry', occurred_at:'2026-01-01T00:02:00Z', queue:'b', worker:'w'},
+    {task_id:'other', state:'failure', occurred_at:'2026-01-01T00:03:00Z', queue:'a', worker:'w'},
+    {task_id:'failure', state:'failure', occurred_at:'2026-01-01T00:04:00Z', queue:'c', worker:'w'},
+    {task_id:'failure', state:'failure', occurred_at:'2026-01-01T00:05:00Z', queue:'c', worker:'w'},
+  ];
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => ({ok:true, json: async () => url === '/api/events' ? events : []})));
+  render(<Dashboard />);
+  const summary = await screen.findByText('Synthèse des événements filtrés');
+  const stats = within(summary.parentElement!);
+  expect(stats.getByText(/Tentatives : 2 — Tâches distinctes : 2 — Tâches avec plusieurs tentatives : 1/)).toHaveTextContent('a');
+  expect(stats.getByText(/Tentatives : 1 — Tâches distinctes : 1 — Tâches avec plusieurs tentatives : 0/)).toHaveTextContent('b');
+  expect(stats.getByText(/Échecs : 2 — Tentatives : 0 — Tâches distinctes : 1 — Tâches avec plusieurs tentatives : 0/)).toHaveTextContent('c');
+  fireEvent.change(screen.getByRole('searchbox', {name:'File'}), {target:{value:'b'}});
+  expect(stats.queryByText(/plusieurs tentatives : 1/)).not.toBeInTheDocument();
+  expect(stats.getByText(/plusieurs tentatives : 0/)).toHaveTextContent('b');
+  fireEvent.change(screen.getByRole('searchbox', {name:'File'}), {target:{value:'a'}});
+  fireEvent.change(screen.getByRole('combobox', {name:'État'}), {target:{value:'failure'}});
+  expect(stats.getByText(/Tentatives : 0 — Tâches distinctes : 1 — Tâches avec plusieurs tentatives : 0/)).toBeInTheDocument();
+});
