@@ -63,6 +63,20 @@ class ScheduledTask:
             raise ValueError("eta must include a timezone")
 
 
+@dataclass(frozen=True)
+class WaitObservation:
+    task_id: str
+    queue: str
+    enqueued_at: datetime
+    started_at: datetime
+
+    def __post_init__(self):
+        if self.enqueued_at.utcoffset() is None or self.started_at.utcoffset() is None:
+            raise ValueError("timestamps must include a timezone")
+        if self.started_at < self.enqueued_at:
+            raise ValueError("started_at must not precede enqueued_at")
+
+
 class MonitoringSource(Protocol):
     def workers(self) -> tuple[Worker, ...]: ...
     def queues(self) -> tuple[Queue, ...]: ...
@@ -76,6 +90,7 @@ class LocalSnapshot:
     queue_data: tuple[Queue, ...] = ()
     event_data: tuple[TaskEvent, ...] = ()
     scheduled_data: tuple[ScheduledTask, ...] = ()
+    wait_data: tuple[WaitObservation, ...] | None = None
 
     def workers(self) -> tuple[Worker, ...]:
         return self.worker_data
@@ -88,3 +103,6 @@ class LocalSnapshot:
 
     def scheduled(self) -> tuple[ScheduledTask, ...]:
         return self.scheduled_data
+
+    def waits(self):
+        return self.wait_data

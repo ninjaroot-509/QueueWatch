@@ -86,6 +86,27 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
             worker_data = None
         return queue_worker_diagnostics(queue_data, worker_data)
 
+    @app.get("/wait-times")
+    def wait_times():
+        read = getattr(monitor, "waits", None)
+        if not callable(read):
+            raise HTTPException(status_code=501, detail="Monitoring source does not provide wait observations")
+        try:
+            observations = read()
+        except NotImplementedError:
+            raise HTTPException(status_code=501, detail="Monitoring source does not provide wait observations") from None
+        if observations is None:
+            return {"available": False, "observations": [], "summary": []}
+        rows, grouped = [], {}
+        for item in observations:
+            seconds = (item.started_at - item.enqueued_at).total_seconds()
+            rows.append({"task_id": item.task_id, "queue": item.queue, "enqueued_at": item.enqueued_at,
+                         "started_at": item.started_at, "wait_seconds": seconds})
+            grouped.setdefault(item.queue, []).append(seconds)
+        return {"available": True, "observations": rows,
+                "summary": [{"queue": queue, "count": len(values), "mean_wait_seconds": sum(values) / len(values)}
+                            for queue, values in grouped.items()]}
+
     @app.get("/events")
     def events():
         read_events = getattr(monitor, "events", None)

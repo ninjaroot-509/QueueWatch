@@ -1,0 +1,49 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from fastapi.testclient import TestClient
+from pydantic import ValidationError
+from queuewatch.app import create_app
+from queuewatch.snapshot_file import load_snapshot
+
+
+class WaitTimesTest(unittest.TestCase):
+    def snapshot(self, data):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'snapshot.json'
+            encoded = json.dumps(data)
+            path.write_text(encoded)
+            snapshot = load_snapshot(path)
+            self.assertEqual(path.read_text(), encoded)
+            return snapshot
+
+    def test_missing_zero_and_offsets(self):
+        with TestClient(create_app(self.snapshot({'workers': [], 'queues': []}))) as client:
+            self.assertEqual(client.get('/wait-times').json(), {'available': False, 'observations': [], 'summary': []})
+        waits = [
+            {'task_id':'a', 'queue':'q', 'enqueued_at':'2026-01-01T12:00:00+01:00', 'started_at':'2026-01-01T11:00:00Z'},
+            {'task_id':'b', 'queue':'q', 'enqueued_at':'2026-01-01T11:00:00Z', 'started_at':'2026-01-01T11:00:10Z'},
+            {'task_id':'c', 'queue':'other', 'enqueued_at':'2026-01-01T11:00:00Z', 'started_at':'2026-01-01T11:00:02Z'},
+        ]
+        with TestClient(create_app(self.snapshot({'workers': [], 'queues': [], 'waits': waits}))) as client:
+            result = client.get('/wait-times').json()
+            self.assertTrue(result['available'])
+            self.assertEqual([x['wait_seconds'] for x in result['observations']], [0, 10, 2])
+            self.assertEqual(result['summary'], [{'queue':'q', 'count':2, 'mean_wait_seconds':5}, {'queue':'other', 'count':1, 'mean_wait_seconds':2}])
+            self.assertEqual(client.post('/wait-times').status_code, 405)
+        with TestClient(create_app(self.snapshot({'workers': [], 'queues': [], 'waits': []}))) as client:
+            self.assertTrue(client.get('/wait-times').json()['available'])
+            self.assertEqual(client.get('/wait-times').json()['summary'], [])
+
+    def test_invalid_chronology_and_timezone(self):
+        for start in ['2026-01-01T10:59:59Z', '2026-01-01T11:01:00']:
+            with self.assertRaises(ValidationError):
+                self.snapshot({'workers': [], 'queues': [], 'waits': [{'task_id':'a', 'queue':'q', 'enqueued_at':'2026-01-01T11:00:00Z', 'started_at':start}]})
+
+    def test_unsupported_source(self):
+        class Source:
+            def queues(self): return ()
+            def workers(self): return ()
+        with TestClient(create_app(Source())) as client:
+            self.assertEqual(client.get('/wait-times').status_code, 501)

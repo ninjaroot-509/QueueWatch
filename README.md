@@ -146,3 +146,14 @@ de la réponse plutôt qu'une liste partielle ou des zéros inventés. Une liste
 dans un instantané signifie qu'aucune file n'a été fournie ; une profondeur zéro
 est une observation. Avec Redis, `LLEN` renvoie zéro aussi bien pour une clé
 absente que pour une liste vide : cette source ne distingue pas ces deux cas.
+
+## Temps d'attente synthétiques
+
+Un instantané peut inclure `waits`, liste facultative d'observations avec
+`task_id`, `queue`, `enqueued_at` et `started_at` (horodatages avec fuseau).
+Le début ne peut précéder la mise en file. `GET /wait-times` renvoie les
+observations et leur attente en secondes, ainsi que le nombre et la moyenne
+par file. `available: false` indique un champ absent ; une liste explicitement
+vide est disponible sans mesure, et zéro seconde est une mesure valide. Une
+source ne prenant pas en charge ces observations renvoie 501. Aucun événement
+retry n'est utilisé pour estimer ces temps ; aucune connexion broker n'est faite.
