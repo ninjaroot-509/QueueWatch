@@ -10,9 +10,11 @@ type Heartbeat = {worker: string; state: string; last_heartbeat: string | null; 
 type Event = {task_id: string; state: string; occurred_at: string; queue: string; worker: string};
 type QueueAlert = {queue: string; threshold: number; depth: number | null; state: 'alert' | 'normal' | 'unknown'};
 type Coverage = {queue: string; depth: number; state: 'empty' | 'served' | 'unserved' | 'unknown'};
+type WaitSummary = {queue: string; count: number; mean_wait_seconds: number};
+type WaitData = {available: boolean; summary: WaitSummary[]};
 type Scheduled = {task_id: string; name: string; queue: string; eta: string};
-type Data = {workers: Worker[]; queues: Queue[]; heartbeats: Heartbeat[]; events: Event[]; alerts: QueueAlert[]; scheduled: Scheduled[]; coverage: Coverage[]};
-const paths = ['workers', 'queues', 'heartbeats', 'events', 'queue-alerts', 'scheduled', 'queue-worker-diagnostics'] as const;
+type Data = {workers: Worker[]; queues: Queue[]; heartbeats: Heartbeat[]; events: Event[]; alerts: QueueAlert[]; scheduled: Scheduled[]; coverage: Coverage[]; waits: WaitData[]};
+const paths = ['workers', 'queues', 'heartbeats', 'events', 'queue-alerts', 'scheduled', 'queue-worker-diagnostics', 'wait-times'] as const;
 const requestTimeoutMs = 10_000;
 type Path = typeof paths[number];
 
@@ -26,6 +28,7 @@ function validRecord(path: Path, value: unknown): boolean {
     case 'events': return ['task_id', 'state', 'occurred_at', 'queue', 'worker'].every(key => typeof record[key] === 'string');
     case 'queue-alerts': return typeof record.queue === 'string' && Number.isSafeInteger(record.threshold) && (record.threshold as number) >= 0 && (record.state === 'unknown' ? record.depth === null : (record.state === 'normal' || record.state === 'alert') && Number.isSafeInteger(record.depth) && (record.depth as number) >= 0);
     case 'queue-worker-diagnostics': return typeof record.queue === 'string' && Number.isSafeInteger(record.depth) && (record.depth as number) >= 0 && ['empty', 'served', 'unserved', 'unknown'].includes(record.state as string);
+    case 'wait-times': return typeof record.available === 'boolean' && Array.isArray(record.observations) && Array.isArray(record.summary) && record.summary.every((item: unknown) => { if (!item || typeof item !== 'object' || Array.isArray(item)) return false; const row = item as Record<string, unknown>; return typeof row.queue === 'string' && Number.isSafeInteger(row.count) && (row.count as number) > 0 && typeof row.mean_wait_seconds === 'number' && Number.isFinite(row.mean_wait_seconds) && row.mean_wait_seconds >= 0; }) && (record.available || (record.observations.length === 0 && record.summary.length === 0));
     case 'scheduled': return ['task_id', 'name', 'queue', 'eta'].every(key => typeof record[key] === 'string' && (record[key] as string).length > 0) && /(?:Z|[+-]\d{2}:\d{2})$/.test(record.eta as string) && !Number.isNaN(Date.parse(record.eta as string));
   }
 }
@@ -53,8 +56,9 @@ export function Dashboard({now = Date.now}: {now?: () => number}) {
         const response = await fetch(`/api/${path}`, {signal: request.signal});
         if (!response.ok) throw new Error(`${path} : HTTP ${response.status}`);
         const body: unknown = await response.json();
-        if (!Array.isArray(body) || !body.every(item => validRecord(path, item))) throw new Error(`${path} : réponse invalide`);
-        return {path, body, error: ''};
+        const items = path === 'wait-times' ? [body] : body;
+        if (!Array.isArray(items) || !items.every(item => validRecord(path, item))) throw new Error(`${path} : réponse invalide`);
+        return {path, body: items, error: ''};
       } catch (reason: unknown) {
         return {path, body: [], error: timedOut ? `${path} : délai dépassé` : reason instanceof Error ? reason.message : `${path} : erreur réseau`};
       } finally {
@@ -63,8 +67,8 @@ export function Dashboard({now = Date.now}: {now?: () => number}) {
       }
     })).then(results => {
       if (abort.signal.aborted) return;
-      const [workers, queues, heartbeats, events, alerts, scheduled, coverage] = results.map(result => result.body);
-      setData({workers, queues, heartbeats, events, alerts, scheduled, coverage} as Data);
+      const [workers, queues, heartbeats, events, alerts, scheduled, coverage, waits] = results.map(result => result.body);
+      setData({workers, queues, heartbeats, events, alerts, scheduled, coverage, waits} as Data);
       setScheduledReference(results[5].error ? null : now());
       if (!results[1].error && queues.length > 0) {
         const reading: QueueReading = {time: new Date().toISOString(), queues: queues as Queue[]};
@@ -106,6 +110,7 @@ export function Dashboard({now = Date.now}: {now?: () => number}) {
     {data && <div className="content">
       <section aria-labelledby="queues"><div className="heading"><h2 id="queues">Files</h2><span>{failures.includes('queues') ? '—' : data.queues.length}</span></div>
         {failures.includes('queues') ? <p className="empty">Files indisponibles.</p> : data.queues.length === 0 ? <p className="empty">Aucune file dans cet instantané.</p> : <ul className="queue-list">{data.queues.map(q => <li key={q.name}><span>{q.name}</span><strong>{q.depth}</strong><small>en attente</small></li>)}</ul>}</section>
+      <section aria-labelledby="wait-times"><div className="heading"><h2 id="wait-times">Temps d’attente</h2></div><p>Moyennes des observations fournies, en secondes ; aucune estimation à partir des tentatives.</p>{failures.includes('wait-times') ? <p className="empty">Temps d’attente indisponibles.</p> : !data.waits[0]?.available ? <p className="empty">Données de temps d’attente absentes.</p> : data.waits[0].summary.length === 0 ? <p className="empty">Aucune observation de temps d’attente.</p> : <ul>{data.waits[0].summary.map(item => <li key={item.queue}><strong>{item.queue}</strong> — Moyenne : {item.mean_wait_seconds} secondes — Observations : {item.count}</li>)}</ul>}</section>
       <section aria-labelledby="queue-history"><div className="heading"><h2 id="queue-history">Historique de la session</h2><span>{history.length}</span></div>
         <p>Derniers relevés dans cet onglet (10 maximum), effacés au rechargement ou à sa fermeture.</p>
         {history.length === 0 ? <p className="empty">Aucun relevé disponible.</p> : <ol>{history.map((reading, i) => <li key={i}><time dateTime={reading.time}>{reading.time}</time><ul>{reading.queues.map(queue => <li key={queue.name}>{queue.name} : {queue.depth}</li>)}</ul></li>)}</ol>}</section>
