@@ -8,7 +8,7 @@ from collections.abc import Callable
 from fastapi import FastAPI, HTTPException, Query
 from redis.exceptions import RedisError
 
-from queuewatch.monitor import LocalSnapshot, MonitoringSource
+from queuewatch.monitor import LocalSnapshot, MonitoringSource, queue_worker_diagnostics
 from queuewatch.snapshot_file import load_snapshot
 from queuewatch.redis_source import RedisQueueSource
 
@@ -73,6 +73,18 @@ def create_app(source: MonitoringSource | None = None, *, clock: Callable[[], da
                  "state": "unknown" if name not in depths else
                           "alert" if depths[name] >= limit else "normal"}
                 for name, limit in thresholds.items()]
+
+    @app.get("/queue-worker-diagnostics")
+    def queue_worker_diagnostics_route():
+        try:
+            queue_data = monitor.queues()
+        except (RedisError, NotImplementedError):
+            raise HTTPException(status_code=503, detail="Queue source unavailable") from None
+        try:
+            worker_data = monitor.workers()
+        except NotImplementedError:
+            worker_data = None
+        return queue_worker_diagnostics(queue_data, worker_data)
 
     @app.get("/events")
     def events():
