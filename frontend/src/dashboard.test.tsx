@@ -279,3 +279,30 @@ test('shows worker coverage states and handles an absent endpoint', async () => 
   expect(await within(section).findByText('Diagnostic de couverture indisponible.')).toBeInTheDocument();
   expect(screen.getByText('other')).toBeInTheDocument();
 });
+
+
+test('compares scheduled ETA instants against the visible reference and clears it on failure', async () => {
+  let unavailable = false;
+  const reference = Date.parse('2026-01-01T12:00:00Z');
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url === '/api/scheduled') {
+      if (unavailable) return {ok:false, status:501};
+      return {ok:true, json: async () => [
+        {task_id:'past', name:'past', queue:'a', eta:'2026-01-01T06:59:59-05:00'},
+        {task_id:'equal', name:'equal', queue:'b', eta:'2026-01-01T13:00:00+01:00'},
+        {task_id:'future', name:'future', queue:'c', eta:'2026-01-01T12:00:01Z'},
+      ]};
+    }
+    return {ok:true, json: async () => []};
+  }));
+  render(<Dashboard now={() => reference} />);
+  const section = await screen.findByRole('region', {name:'Tâches prévues'});
+  expect(within(section).getByText(/Référence de comparaison/)).toHaveTextContent('2026-01-01T12:00:00.000Z');
+  expect(within(section).getByText(/Échéance passée/)).toHaveTextContent('past');
+  expect(within(section).getByText(/À l’instant de référence/)).toHaveTextContent('equal');
+  expect(within(section).getByText(/Échéance future/)).toHaveTextContent('future');
+  unavailable = true;
+  fireEvent.click(screen.getByRole('button', {name:'Actualiser'}));
+  expect(await within(section).findByText('Tâches prévues indisponibles.')).toBeInTheDocument();
+  expect(within(section).queryByText(/Référence de comparaison/)).not.toBeInTheDocument();
+});
