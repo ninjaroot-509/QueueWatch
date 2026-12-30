@@ -30,13 +30,14 @@ function validRecord(path: Path, value: unknown): boolean {
   }
 }
 
-export function Dashboard() {
+export function Dashboard({now = Date.now}: {now?: () => number}) {
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
   const [failures, setFailures] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [revision, setRevision] = useState(0);
   const [history, setHistory] = useState<QueueReading[]>([]);
+  const [scheduledReference, setScheduledReference] = useState<number | null>(null);
   const [eventQueue, setEventQueue] = useState('');
   const [eventState, setEventState] = useState('');
   useEffect(() => {
@@ -64,6 +65,7 @@ export function Dashboard() {
       if (abort.signal.aborted) return;
       const [workers, queues, heartbeats, events, alerts, scheduled, coverage] = results.map(result => result.body);
       setData({workers, queues, heartbeats, events, alerts, scheduled, coverage} as Data);
+      setScheduledReference(results[5].error ? null : now());
       if (!results[1].error && queues.length > 0) {
         const reading: QueueReading = {time: new Date().toISOString(), queues: queues as Queue[]};
         setHistory(previous => [reading, ...previous].slice(0, historyLimit));
@@ -72,7 +74,7 @@ export function Dashboard() {
       setError(results.filter(result => result.error).map(result => result.error).join('; '));
     }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
-  }, [revision]);
+  }, [revision, now]);
   const heartbeat = (name: string) => data?.heartbeats.find(item => item.worker === name)?.state ?? (failures.includes('heartbeats') ? 'indisponible' : 'unknown');
   const availability = (name: string) => {
     if (failures.includes('heartbeats')) return 'Indisponible';
@@ -107,7 +109,7 @@ export function Dashboard() {
       <section aria-labelledby="coverage"><div className="heading"><h2 id="coverage">Couverture des files</h2><span>{failures.includes('queue-worker-diagnostics') ? '—' : data.coverage.length}</span></div>
         <p>Selon les statuts déclarés par la source, sans vérification de connexion.</p>
         {failures.includes('queue-worker-diagnostics') ? <p className="empty">Diagnostic de couverture indisponible.</p> : data.coverage.length === 0 ? <p className="empty">Aucune file à examiner.</p> : <ul>{data.coverage.map(item => <li key={item.queue}><strong>{item.queue}</strong> — Profondeur : {item.depth} — {item.state === 'empty' ? 'File vide' : item.state === 'served' ? 'Worker déclaré en ligne' : item.state === 'unserved' ? 'Aucun worker déclaré en ligne' : 'Couverture inconnue'}</li>)}</ul>}</section>
-      <section aria-labelledby="scheduled"><div className="heading"><h2 id="scheduled">Tâches prévues</h2><span>{failures.includes('scheduled') ? '—' : data.scheduled.length}</span></div><p>Observations fournies par la source ; aucune tâche n'est programmée ici.</p>{failures.includes('scheduled') ? <p className="empty">Tâches prévues indisponibles.</p> : data.scheduled.length === 0 ? <p className="empty">Aucune tâche prévue dans cet instantané.</p> : <ul>{data.scheduled.map((s, i) => <li key={`${s.task_id}-${i}`}><strong>{s.queue}</strong> — {s.name} ({s.task_id}) — <time dateTime={s.eta}>{s.eta}</time></li>)}</ul>}</section>
+      <section aria-labelledby="scheduled"><div className="heading"><h2 id="scheduled">Tâches prévues</h2><span>{failures.includes('scheduled') ? '—' : data.scheduled.length}</span></div><p>Observations fournies par la source ; aucune tâche n'est programmée ici. Une échéance passée ne signifie pas un échec.</p>{scheduledReference !== null && <p>Référence de comparaison : <time dateTime={new Date(scheduledReference).toISOString()}>{new Date(scheduledReference).toISOString()}</time> (UTC), au chargement.</p>}{failures.includes('scheduled') ? <p className="empty">Tâches prévues indisponibles.</p> : data.scheduled.length === 0 ? <p className="empty">Aucune tâche prévue dans cet instantané.</p> : <ul>{data.scheduled.map((s, i) => <li key={`${s.task_id}-${i}`}><strong>{s.queue}</strong> — {s.name} ({s.task_id}) — <time dateTime={s.eta}>{s.eta}</time> — {Date.parse(s.eta) < scheduledReference! ? "Échéance passée" : Date.parse(s.eta) > scheduledReference! ? "Échéance future" : "À l’instant de référence"}</li>)}</ul>}</section>
       <section aria-labelledby="workers"><div className="heading"><h2 id="workers">Workers</h2><span>{failures.includes('workers') ? '—' : data.workers.length}</span></div>
         {failures.includes('workers') ? <p className="empty">Workers indisponibles.</p> : data.workers.length === 0 ? <p className="empty">Aucun worker dans cet instantané.</p> : <><p className="scroll-hint" id="workers-scroll-hint">Faites défiler horizontalement si nécessaire.</p><p>Disponibilité déduite des données fournies, sans vérification de connexion.</p><div className="table-wrap" role="region" aria-label="Tableau des workers" aria-describedby="workers-scroll-hint" tabIndex={0}><table><thead><tr><th>Nom</th><th>État</th><th>Heartbeat</th><th>Disponibilité déduite</th><th>Files</th></tr></thead><tbody>{data.workers.map(w => <tr key={w.name}><th scope="row">{w.name}</th><td>{w.status}</td><td><span className={`status ${heartbeat(w.name)}`}>{heartbeat(w.name)}</span></td><td>{availability(w.name)}</td><td>{w.queues.join(', ') || '—'}</td></tr>)}</tbody></table></div></>}</section>
       <section className="events" aria-labelledby="events"><div className="heading"><h2 id="events">Échecs et tentatives</h2><span>{failures.includes('events') ? '—' : data.events.length}</span></div>

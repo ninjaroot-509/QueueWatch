@@ -109,6 +109,8 @@ la réinitialisation affiche de nouveau tous les événements chargés.
 La synthèse par file suit ces filtres : elle compte les événements d'échec et
 de tentative, puis les identifiants de tâches distincts parmi ces événements.
 Elle décrit uniquement les données chargées, sans historique complet implicite.
+La vue des tâches prévues compare chaque ETA à une référence UTC affichée,
+prise lors du chargement réussi ; une échéance passée ne signifie pas un échec.
 L'historique en mémoire de l'onglet conserve les dix derniers relevés non vides
 de `/queues` ; une erreur ne crée aucun relevé. Il disparaît au rechargement ou
 à la fermeture de l'onglet et ne constitue pas un historique persistant.
